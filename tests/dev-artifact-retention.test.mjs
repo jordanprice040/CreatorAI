@@ -298,6 +298,36 @@ test('broad, linked, relative and operational roots are refused', async (t) => {
   );
 });
 
+// #263: a temp folder given through a link (on Windows, an 8.3 short name such as
+// C:\Users\RUNNER~1) still exempts roots under its real path, and nothing more.
+test('a temp folder reached through a link still exempts roots under its real path', async (t) => {
+  const { base } = await sandbox(t);
+  const real = join(base, 'real');
+  const outside = join(base, 'outside');
+  await mkdir(join(real, 'verification'), { recursive: true });
+  await mkdir(outside);
+  await symlink(real, join(base, 'link'), 'junction');
+  // tmpdir() reads TMPDIR on POSIX and TEMP/TMP on Windows at each call.
+  const names = ['TMPDIR', 'TEMP', 'TMP', 'LOCALAPPDATA'];
+  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  t.after(() => {
+    for (const n of names)
+      if (saved[n] === undefined) delete process.env[n];
+      else process.env[n] = saved[n];
+  });
+  for (const n of ['TMPDIR', 'TEMP', 'TMP'])
+    process.env[n] = join(base, 'link');
+  process.env.LOCALAPPDATA = base;
+  assert.equal(tmpdir(), join(base, 'link'));
+  const ok = join(real, 'verification');
+  assert.equal(await assertSafeRoot(ok), ok);
+  await assert.rejects(assertSafeRoot(real), /Refusing broad root/);
+  await assert.rejects(
+    assertSafeRoot(outside),
+    /Refusing root inside LOCALAPPDATA/,
+  );
+});
+
 test('the CLI is a dry run unless --apply is given', async (t) => {
   const { root, run } = await sandbox(t);
   const r = await run();
