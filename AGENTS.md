@@ -15,7 +15,7 @@ Apply host/system rules and the user's current authorized request first. Within 
 - Finish ordinary authorized inspection, editing, dependency setup, verification, and repairs without asking at every step. Clarify only a material ambiguity that cannot be resolved safely from context. Complete all unblocked work first.
 - No automatic next milestone. At the end of changed work give the next eligible prompt and a verified status. If the user authorizes a sequence, continue through it while maintaining bounded scope and progress updates.
 - Subagents in the coding tool are optional only when the current host and user instructions permit them. This file alone does not request delegation. If used, bound tasks, assign disjoint ownership, share contracts, and integrate verified results. Creator Agent's own runtime delegation is a separate product feature.
-- Before assigning a migration or ADR number, check the registries on your base branch and the open pull requests: the highest `version:` in `packages/db/src/migrations.ts` and the highest ADR in `tracking/DECISIONS.md`. Numbers quoted in status pages can be stale.
+- Before assigning a migration or ADR number, check the registries on your base branch and the open pull requests: the highest `version:` in `packages/db/src/migrations.ts` and the highest ADR in `tracking/DECISIONS.md` (its first `## ADR-` heading; the file is newest first). Numbers quoted in status pages can be stale.
 - Use current official documentation for installed SDK/API behavior. Pin compatible dependencies and keep actual model identifiers, availability, pricing, and capabilities in dated configuration. Never claim a model switch that the tool did not perform.
 
 ## Invariants

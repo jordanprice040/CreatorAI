@@ -78,7 +78,7 @@ Read the canonical kit and inspect the actual repository, instructions, working 
 
 Create an actual path map and architecture ADR in tracking/DECISIONS.md. Reconcile any existing instructions with this kit and retain user changes. Record model/provider availability as unverified unless observed. Identify the smallest useful local vertical slice, real commands, missing prerequisites, and remaining consequential choices. Use reversible defaults for routine choices; do not demand answers to every open question before useful work.
 
-Update tracking/BUILD_STATUS.md, tracking/INTEGRATIONS.md, and tracking/SESSION_HANDOFF.md. Run a small relevant baseline if code exists. Keep broader product features visible as deferred rather than deleting them.
+Update docs/CURRENT_STATUS.md and the tracking files (tracking/BUILD_STATUS.md, tracking/INTEGRATIONS.md, tracking/SESSION_HANDOFF.md) as AGENTS.md describes. Run a small relevant baseline if code exists. Keep broader product features visible as deferred rather than deleting them.
 
 Acceptance gate: A truthful inventory, dependency/path map, baseline evidence, and next step. No application-wide scaffolding, external provisioning, or guessed progress.
 ~~~
@@ -550,7 +550,7 @@ Acceptance gate: A truthful full-product readiness report and reproducibility pa
 ## U01 — Resume in a new coding conversation
 
 ~~~text
-Read AGENTS.md, PROJECT_CONTEXT.md, tracking/BUILD_STATUS.md, tracking/SESSION_HANDOFF.md, and the requested milestone. Inspect actual git status/diff, relevant files, latest decisions, and existing test evidence. Reconcile stale handoff claims against code. State the verified current point and execute the next requested eligible step; preserve all user changes. Do not rerun expensive completed work without a concrete reason. Update the handoff before ending.
+Read AGENTS.md, PROJECT_CONTEXT.md, docs/CURRENT_STATUS.md, and the requested milestone; read dated sections of tracking/BUILD_STATUS.md and tracking/SESSION_HANDOFF.md only when the step needs them. Inspect actual git status/diff, relevant files, latest decisions, and existing test evidence. Reconcile stale handoff claims against code. State the verified current point and execute the next requested eligible step; preserve all user changes. Do not rerun expensive completed work without a concrete reason. If the work changed implementation, evidence, owner decisions or handoff state, update docs/CURRENT_STATUS.md and the tracking files as AGENTS.md describes before ending.
 ~~~
 
 
