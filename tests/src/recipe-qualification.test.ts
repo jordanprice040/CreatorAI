@@ -510,6 +510,8 @@ test('ADR-0105: only a finished, non-fixture qualified record lifts the trial la
     reason: null,
     evidence: null,
     attempts: [],
+    queued: [],
+    queue_note: null,
     executing: false,
     version: 4,
     created_by: randomUUID(),
@@ -1546,4 +1548,306 @@ test('third review N-2: the ChatGPT plan refusing the model reaches a build as m
     ['failed'],
   );
   assert.match(done.attempts[0]!.reason!, /Role stopped: failed model_refused/);
+});
+
+test('ADR-0141: a series starts the next build size only after the one before it qualifies, as its owner', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  await s.qualifyRoles();
+  const q = await startRecipeQualification(s.store, owner, s.ws.id, s.conn.id, {
+    benchmark_id: 'p15-small-signup-v5',
+    model_id: 'm',
+    then: ['p14-larger-ledgercheck-v6'],
+  });
+  assert.deepEqual(q.queued, ['p14-larger-ledgercheck-v6']);
+  assert.equal(q.queue_note, null);
+  const web = await s.run(q.id);
+  assert.deepEqual(s.errors, []);
+  assert.equal(web.state, 'qualified', web.reason ?? '');
+  assert.equal(web.queue_note, null);
+  const list = await s.store.listRecipeQualifications(
+    owner,
+    s.ws.id,
+    s.conn.id,
+  );
+  const next = list.find((r) => r.id !== q.id)!;
+  assert.equal(next.benchmark_id, 'p14-larger-ledgercheck-v6');
+  assert.equal(next.state, 'running');
+  assert.equal(next.recipe, 'python-build/1');
+  assert.equal(next.created_by, owner.actorId);
+  assert.equal(next.attempts_needed, 3);
+  assert.equal(next.builder_prompt_sha256, web.builder_prompt_sha256);
+  assert.deepEqual(next.queued, []);
+  s.answer.id = 'p14-larger-ledgercheck-v6';
+  const larger = await s.run(next.id);
+  assert.deepEqual(s.errors, []);
+  assert.equal(larger.state, 'qualified', larger.reason ?? '');
+  assert.equal(
+    (await s.store.listRecipeQualifications(owner, s.ws.id, s.conn.id)).length,
+    2,
+    'nothing more was queued',
+  );
+});
+
+test('ADR-0141: a failed size ends the series; nothing after it starts', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  await s.qualifyRoles();
+  s.answer.reviewer = 'block';
+  const q = await startRecipeQualification(s.store, owner, s.ws.id, s.conn.id, {
+    benchmark_id: 'p15-small-signup-v5',
+    model_id: 'm',
+    then: ['p14-larger-ledgercheck-v6'],
+  });
+  const done = await s.run(q.id);
+  assert.equal(done.state, 'not_qualified', done.reason ?? '');
+  assert.deepEqual(done.queued, ['p14-larger-ledgercheck-v6']);
+  assert.equal(
+    (await s.store.listRecipeQualifications(owner, s.ws.id, s.conn.id)).length,
+    1,
+  );
+});
+
+test('ADR-0141: the next size runs Start’s checks, and a refusal is kept on the finished record', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  await s.qualifyRoles();
+  const q = await startRecipeQualification(s.store, owner, s.ws.id, s.conn.id, {
+    benchmark_id: 'p15-small-signup-v5',
+    model_id: 'm',
+    then: ['p14-larger-ledgercheck-v6', 'p14-larger-ledgercheck-v5'],
+  });
+  assert.equal((await s.store.leaseRecipeQualification('a', 60_000))?.id, q.id);
+  // The builder qualification is withdrawn while the series runs.
+  await s.db.pool.query(
+    "delete from plan_qualifications where connection_id = $1 and task_class = 'patch_build'",
+    [s.conn.id],
+  );
+  for (let i = 0; i < 3; i++) {
+    const next = await s.store.nextRecipeAttempt(q.id, 'a', 4);
+    assert.equal(next.kind, 'attempt');
+    if (next.kind !== 'attempt') return;
+    assert.ok(
+      await s.store.finishRecipeAttempt(next.attempt_id, 'a', {
+        state: 'passed',
+        reason: 'Passed.',
+        repairs: 0,
+        result: null,
+      }),
+    );
+  }
+  assert.deepEqual(await s.store.nextRecipeAttempt(q.id, 'a', 4), {
+    kind: 'end',
+  });
+  const done = await s.store.getRecipeQualification(owner, s.ws.id, q.id);
+  assert.equal(done.state, 'qualified');
+  assert.match(
+    done.queue_note ?? '',
+    /^p14-larger-ledgercheck-v6 did not start: .*isn't qualified as the builder/,
+  );
+  assert.equal(
+    (await s.store.listRecipeQualifications(owner, s.ws.id, s.conn.id)).length,
+    1,
+    'nothing else started',
+  );
+});
+
+test('ADR-0141: a series holds only label-lifting benchmarks, each once', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  await s.qualifyRoles();
+  const series = (benchmark_id: string, then: string[]) =>
+    startRecipeQualification(s.store, owner, s.ws.id, s.conn.id, {
+      benchmark_id,
+      model_id: 'm',
+      then,
+    });
+  await rejects(
+    'INVALID_CONTRACT',
+    series('p15-small-signup-v5', [AI_RUN_TASK_IDS[0]!]),
+    /lifts no build label/,
+  );
+  await rejects(
+    'INVALID_CONTRACT',
+    series('p14-xl-v1', ['p15-small-signup-v5']),
+    /p14-xl-v1 lifts no build label/,
+  );
+  await rejects(
+    'INVALID_CONTRACT',
+    series('p15-small-signup-v5', ['p15-small-signup-v5']),
+    /each benchmark once/,
+  );
+  await assert.rejects(
+    series('p15-small-signup-v5', [
+      'p14-larger-ledgercheck-v5',
+      'p14-larger-ledgercheck-v6',
+      'p14-small-wordtally-v5',
+      'p14-xl-v1',
+    ]),
+  );
+  assert.deepEqual(
+    await s.store.listRecipeQualifications(owner, s.ws.id, s.conn.id),
+    [],
+  );
+});
+
+/** Runs a leased qualification's attempts by hand, each passed, until the record ends. */
+async function passByHand(
+  s: NonNullable<Awaited<ReturnType<typeof setup>>>,
+  id: string,
+) {
+  assert.equal((await s.store.leaseRecipeQualification('a', 60_000))?.id, id);
+  for (;;) {
+    const next = await s.store.nextRecipeAttempt(id, 'a', 4);
+    if (next.kind !== 'attempt') return next;
+    assert.ok(
+      await s.store.finishRecipeAttempt(next.attempt_id, 'a', {
+        state: 'passed',
+        reason: 'Passed.',
+        repairs: 0,
+        result: null,
+      }),
+    );
+  }
+}
+
+const series = (
+  s: NonNullable<Awaited<ReturnType<typeof setup>>>,
+  then: string[] = ['p14-larger-ledgercheck-v6'],
+) =>
+  startRecipeQualification(s.store, owner, s.ws.id, s.conn.id, {
+    benchmark_id: 'p15-small-signup-v5',
+    model_id: 'm',
+    then,
+  });
+
+test('ADR-0141 review 1 L-2: Stop on a running series record ends the series; nothing after it starts', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  await s.qualifyRoles();
+  const q = await series(s);
+  const stopped = await s.store.stopRecipeQualification(owner, s.ws.id, q.id, {
+    expected_version: q.version,
+  });
+  assert.equal(stopped.state, 'stopped');
+  assert.deepEqual(stopped.queued, ['p14-larger-ledgercheck-v6']);
+  assert.equal(await s.store.leaseRecipeQualification('a', 60_000), null);
+  assert.equal(
+    (await s.store.listRecipeQualifications(owner, s.ws.id, s.conn.id)).length,
+    1,
+    'nothing else started',
+  );
+});
+
+test('ADR-0141 review 1 M-1: Stop on a size that already qualified stops the next size of its series', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  await s.qualifyRoles();
+  const q = await series(s, [
+    'p14-larger-ledgercheck-v6',
+    'p14-larger-ledgercheck-v5',
+  ]);
+  assert.deepEqual(await passByHand(s, q.id), { kind: 'end' });
+  const first = await s.store.getRecipeQualification(owner, s.ws.id, q.id);
+  assert.equal(first.state, 'qualified');
+  // The page still shows the first size running and sends Stop for it.
+  const stopped = await s.store.stopRecipeQualification(owner, s.ws.id, q.id, {
+    expected_version: q.version,
+  });
+  assert.notEqual(stopped.id, q.id);
+  assert.equal(stopped.benchmark_id, 'p14-larger-ledgercheck-v6');
+  assert.equal(stopped.state, 'stopped');
+  assert.deepEqual(stopped.queued, ['p14-larger-ledgercheck-v5']);
+  const after = await s.store.getRecipeQualification(owner, s.ws.id, q.id);
+  assert.equal(
+    after.state,
+    'qualified',
+    'the size that qualified stays qualified',
+  );
+  assert.equal(
+    (await s.store.listRecipeQualifications(owner, s.ws.id, s.conn.id)).length,
+    2,
+    'the third size never started',
+  );
+  // With nothing of the series running, Stop says so.
+  await rejects(
+    'INVALID_TRANSITION',
+    s.store.stopRecipeQualification(owner, s.ws.id, q.id, {
+      expected_version: after.version,
+    }),
+    /already ended/,
+  );
+});
+
+test('ADR-0141 review 1 L-2: a series out of daily cap room stops; the next size does not start', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  await s.qualifyRoles();
+  const q = await series(s);
+  await s.db.pool.query(
+    `update plan_connections set settings = jsonb_set(settings, '{caps,shared,max_model_requests_per_day}', to_jsonb(1))
+      where id = $1`,
+    [s.conn.id],
+  );
+  assert.deepEqual(await passByHand(s, q.id), { kind: 'end' });
+  const done = await s.store.getRecipeQualification(owner, s.ws.id, q.id);
+  assert.equal(done.state, 'stopped', done.reason ?? '');
+  assert.match(done.reason ?? '', /daily request cap/);
+  assert.equal(
+    (await s.store.listRecipeQualifications(owner, s.ws.id, s.conn.id)).length,
+    1,
+    'nothing else started',
+  );
+});
+
+test('ADR-0141 review 1 L-1: Start refuses a series whose later size needs more input than the cap', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  await s.qualifyRoles();
+  // Today's floors all fit the default cap, so a later size's floor is bound above it by hand.
+  const ref = await s.start('p15-small-signup-v5');
+  await s.store.stopRecipeQualification(owner, s.ws.id, ref.id, {
+    expected_version: ref.version,
+  });
+  const cap = SETTINGS.caps.responses.max_input_chars;
+  const bound = {
+    recipe: ref.recipe,
+    attempts_needed: ref.attempts_needed,
+    freeze_sha256: ref.freeze_sha256,
+    builder_prompt_sha256: ref.builder_prompt_sha256,
+    reviewer_prompt_sha256: ref.reviewer_prompt_sha256,
+    min_input_chars: 1,
+  };
+  await rejects(
+    'INVALID_TRANSITION',
+    s.store.startRecipeQualification(
+      owner,
+      s.ws.id,
+      s.conn.id,
+      {
+        benchmark_id: 'p15-small-signup-v5',
+        model_id: 'm',
+        then: ['p14-larger-ledgercheck-v6'],
+      },
+      {
+        ...bound,
+        queued: [
+          {
+            ...bound,
+            benchmark_id: 'p14-larger-ledgercheck-v6',
+            recipe: 'python-build/1',
+            min_input_chars: cap + 1,
+          },
+        ],
+      },
+    ),
+    new RegExp(
+      `p14-larger-ledgercheck-v6, later in this series, needs \\(at least ${cap + 1}\\)`,
+    ),
+  );
+  assert.equal(
+    (await s.store.listRecipeQualifications(owner, s.ws.id, s.conn.id)).length,
+    1,
+    'only the stopped reference record',
+  );
 });

@@ -45,7 +45,9 @@ import {
   draftedMarkText,
   specRecipe,
 } from '@creator/contracts';
+import { requestQualifyBuilding } from './qualify-target.js';
 import {
+  BUILD_SIZES,
   largerPythonQualified,
   pythonBuildNote,
   webBuildNote,
@@ -1470,6 +1472,45 @@ function BuilderAlternative({
   );
 }
 
+/**
+ * ADR-0141: opens this connection's Qualify building with the model and the size's benchmark
+ * picked and the confirmation shown. Nothing starts until the person presses Start there.
+ */
+function QualifySizeButton({
+  size,
+  connectionId,
+  modelId,
+  open,
+}: {
+  size: 'larger_python' | 'web';
+  connectionId: string;
+  modelId: string;
+  open: (view: View, id?: string) => void;
+}) {
+  const benchmark = BUILD_SIZES.find((s) => s.key === size)!.benchmark!;
+  return (
+    <>
+      {' '}
+      <button
+        type="button"
+        className="text"
+        onClick={() => {
+          requestQualifyBuilding({
+            connection_id: connectionId,
+            model_id: modelId,
+            benchmark_id: benchmark,
+          });
+          open('models');
+        }}
+      >
+        {size === 'web'
+          ? 'Qualify for web builds'
+          : 'Qualify for larger builds'}
+      </button>
+    </>
+  );
+}
+
 /** The build plan: which run, budget, pricing, humility review and builder; limits in range. */
 function StartBuild({
   taskKey,
@@ -1832,6 +1873,14 @@ function StartBuild({
       {!webSpec && pythonNote && (
         <p className="small model-note model-note-warn" role="note">
           {pythonNote}
+          {connection?.kind === 'roles' && fixes?.owner && (
+            <QualifySizeButton
+              size="larger_python"
+              connectionId={connection.connection_id}
+              modelId={connection.model_id}
+              open={open}
+            />
+          )}
         </p>
       )}
       {connection?.kind === 'roles' && webSpec && connection.web_note && (
@@ -1840,6 +1889,14 @@ function StartBuild({
           role="note"
         >
           {connection.web_note.text}
+          {!connection.web_note.qualified && fixes?.owner && (
+            <QualifySizeButton
+              size="web"
+              connectionId={connection.connection_id}
+              modelId={connection.model_id}
+              open={open}
+            />
+          )}
         </p>
       )}
       {connection?.kind === 'roles' &&

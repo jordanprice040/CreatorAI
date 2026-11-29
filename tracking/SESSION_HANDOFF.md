@@ -69,6 +69,12 @@ rerun, N3 check 13 with `cargo test`, F11 slice 2); then the owner's choice betw
 build phase 2 (B5 PyPI packages first). Do not automatically install, publish, run a live provider or advance the
 pilot or thesis. Accepted owner decisions and existing scoped grants remain authoritative.
 
+## November 29 handoff — Qualify building by build size (ADR-0141, migration 82)
+
+What changed is in ADR-0141. To lift the larger-Python trial label on Jordan's ChatGPT connection, open Models › ChatGPT plan › Qualify building (or press "Qualify for larger builds" on the Build warning) and press Qualify on the "Larger Python programs" row, or "Qualify for all build sizes"; it sends live plan requests ($0, counted against the daily cap), so a thread running it for Jordan needs his typed OK. Open follow-ups: the Gallery's unqualified-trial limitation does not link to Qualify building yet; a series keeps the frozen-file and prompt hashes from its start, so an app update mid-series can void or discount the later sizes (shown on the page).
+
+Review 1 (1 Medium, 3 Low, 5 nits) is fixed: Stop follows the series (migration 82 adds `follows`), a later size whose input floor is over the cap is refused at Start, a Build-page request for a model no longer verified says so instead of picking another, and tests cover Stop, a follow-on Stop and a cap run out mid-series. Windows CI's 29 failures are main's known ones (#263 fixes them, including the shared `reference()` path helper the new tests use).
+
 ## November 28 handoff — web search told its search limit (ADR-0140, no migration)
 
 The scout's prompt and input state its search limit (role version 3), and both web search forms have a "Searches per web search" field (1 to 10, the plan route's own bound). The web discovery benchmark is now web-discovery-v3: v2's viewed held-out scout cases became practice and three fresh held-out scout cases test limits 1, 5 and 10; the held-out guard no longer counts a web case's derived input in its key (review of #262). After this merges, web search needs the model qualified again on web-discovery-v3 under Models and connections before it can run: live plan requests, Jordan's typed OK.
@@ -1467,4 +1473,4 @@ blocked folded section, N-A walk selector) followed. Next: re-review, then the i
 
 ## November 29 handoff — Approve with my own click (ADR-0143, migration 84)
 
-What changed is in ADR-0143. Schema becomes 84 when this merges (82 and 83 are reserved for the qualification and spec-drafting threads; `migrate` applies any listed version not yet applied, so a database at 84 takes 82 and 83 when they land). Open follow-ups: offer more actions (spec freeze, Decide approvals) one by one; walk the setting in the installed app.
+What changed is in ADR-0143. Schema becomes 84 when this merges (82 is the qualification PR's and 83 is reserved for spec drafting; `migrate` applies any listed version not yet applied, so a database at 84 takes 83 when it lands). Open follow-ups: offer more actions (spec freeze, Decide approvals) one by one; walk the setting in the installed app.
