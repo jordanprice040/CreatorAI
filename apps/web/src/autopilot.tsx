@@ -18,6 +18,7 @@ import {
   autopilotContinuable,
   autopilotStepConnection,
   autopilotPlannedStages,
+  AUTOPILOT_SETTING_TEXT,
   stopsOnOpenRequest,
   AUTOPILOT_STAGE_LABEL,
   AutopilotConfigSchema,
@@ -576,7 +577,9 @@ export function Autopilot({
                     ? `Try again: ${AUTOPILOT_STAGE_LABEL[st].toLowerCase()}`
                     : AUTOPILOT_STAGE_LABEL[st]}
                   {st === 'proposal'
-                    ? ' (a software option stops at its spec instead)'
+                    ? settings?.draft_spec
+                      ? ' (a software option stops at its spec instead: the autopilot drafts it, then you freeze it)'
+                      : ' (a software option stops at its spec instead, for you to write and freeze)'
                     : ''}
                 </li>
               ))}
@@ -1185,7 +1188,11 @@ function NextAfterStop({
         break;
       }
       if (last?.stop_kind === 'spec') {
-        text = `Next: a software option stops at its spec, which stays with you: write and freeze it under Build › Spec.`;
+        // ADR-0142: with "Draft the spec, I freeze it", the spec is saved and only freezing is left.
+        text =
+          last.child?.kind === 'specification'
+            ? 'Next: the autopilot drafted and saved the spec. Read it, change it if you like, and freeze it under Build › Spec. Only you freeze a spec.'
+            : `Next: a software option stops at its spec, which stays with you: write and freeze it under Build › Spec. “${AUTOPILOT_SETTING_TEXT.draft_spec.label}” under Autopilot settings lets later autopilots draft it for you.`;
         break;
       }
       if (last?.stop_kind === 'other') {

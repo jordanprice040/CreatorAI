@@ -134,6 +134,8 @@ export const AutopilotChildKindSchema = z.enum([
   'search_brief',
   'selection',
   'proposal',
+  /** ADR-0142: the unfrozen spec "Draft the spec, I freeze it" saved for a person to freeze. */
+  'specification',
 ]);
 export const AutopilotStepSchema = z.strictObject({
   stage: AutopilotStageSchema,
@@ -448,7 +450,8 @@ export function autopilotContinuable(
  * Autopilot friction pass (Jordan, November 28): the main-path steps still ahead of an autopilot,
  * after the one it is on (or, after a "gather more evidence" fallback, from the step it goes back
  * to). Fallbacks are not planned, so they never show here. After "Choose an option" it writes the
- * proposal; a software option stops at its spec instead, which the card says.
+ * proposal; a software option stops at its spec instead (ADR-0142: drafted first when the owner's
+ * setting allows), which the card says.
  */
 export function autopilotPlannedStages(
   a: Pick<Autopilot, 'stage' | 'steps'>,
@@ -526,7 +529,7 @@ export function autopilotSummary(c: AutopilotConfig): string[] {
     ...path,
     'It records a choice only when one option ranks first on suitability with no tie, every option that could be chosen is fully scored, the ranking holds when any criterion is removed or doubled, and nothing blocks that choice. The others are deferred with that reason. Its choice is recorded as the autopilot’s, not yours.',
     'If an option’s ethics gate was cleared only on the model’s word, it stops and asks you before choosing it. If you choose under Decide while it waits, Continue goes on with your choice.',
-    'For a non-code option it saves a proposal drafted from the records. A software option first needs your humility review to be chosen, and writing and freezing its spec stays with you, so it stops there.',
+    'For a non-code option it saves a proposal drafted from the records. A software option first needs your humility review to be chosen, and freezing its spec stays with you, so it stops there. With “Draft the spec, I freeze it” on (Autopilot settings), it drafts and saves the spec first, so freezing it is all that is left.',
     `Limits: at most ${c.limits.max_calls} model calls in all, each step setting aside its maximum first; it stops at ${until.slice(0, 10)} ${until.slice(11, 16)} UTC. The run's routine approvals, budgets, spending limits and connection caps still apply.`,
     ...(c.resume_after_limit
       ? [
@@ -798,7 +801,8 @@ const NEXT: Record<AutopilotStopKind, Omit<AutopilotNext, 'setting'>[]> = {
     {
       kind: 'spec',
       label: 'Write the spec',
-      detail: 'Build › Spec: writing and freezing it stays with you.',
+      detail:
+        'Build › Spec: writing and freezing it stays with you. “Draft the spec, I freeze it” (Autopilot settings) lets later autopilots draft it for you.',
     },
   ],
   // Audit phase B (November 28): an "other" stop offered no next step at all.
@@ -835,6 +839,16 @@ export function autopilotNextSteps(
   const last = a.steps.at(-1);
   const kind = last?.stop_kind ?? 'other';
   const can = autopilotContinuable(a);
+  // ADR-0142: a spec the autopilot drafted and saved waits only for a person to freeze it.
+  if (kind === 'spec' && last?.child?.kind === 'specification')
+    return [
+      {
+        kind: 'spec',
+        label: 'Read and freeze the spec',
+        detail:
+          'Build › Spec: the autopilot drafted and saved it; change it if you like, then freeze it. Only you freeze a spec.',
+      },
+    ];
   const setting = SETTING_FOR_STOP[kind];
   const out: AutopilotNext[] = [];
   if (setting && can.ok && !(settings && settingIsOn(settings, setting)))

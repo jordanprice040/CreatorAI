@@ -69,6 +69,10 @@ rerun, N3 check 13 with `cargo test`, F11 slice 2); then the owner's choice betw
 build phase 2 (B5 PyPI packages first). Do not automatically install, publish, run a live provider or advance the
 pilot or thesis. Accepted owner decisions and existing scoped grants remain authoritative.
 
+## November 29 handoff — "Draft the spec, I freeze it" (ADR-0142, no migration)
+
+New autopilot setting, part of Hands-off: at a software option chosen for a build, the autopilot asks a model qualified for drafting specs (spec-cases-v2) for the whole spec, saves it unfrozen with the "Drafted by" mark, and stops with one step left for the person: read and freeze it under Build › Spec. With the setting off, or no qualified model, it stops for the person to write the spec, as before, and says why. Planned next steps and the stop card say which. Checks run in the cloud on a throwaway PostgreSQL 16: typecheck, format, new `tests/src/autopilot-spec-draft.test.ts` (setting off, on without a qualified model, on with a Claude Code stand-in: one request, one unfrozen drafted spec, and a later autopilot drafts nothing new). Live use needs a model that has passed spec-cases-v2 on that studio: gpt-6-astra qualified on the dev studio on November 15 (3/3, 5/5 held out); the installed app has not been checked. Not run live here.
+
 ## November 28 handoff — Hands-off self-sufficiency from the friction audit (ADR-0139, no migration)
 
 Audit phases A and B ran in the cloud (throwaway database, fixture provider, $0; scripts and screenshots in `tracking/evidence/autopilot-friction/`, findings in the plan doc). Fixed: Hands-off goes on with an already-recorded problem instead of stopping at thin evidence, the fixed tie order ends with the option that builds least and then the title, stop cards name the stop kind with the right button, and Automate the rest defaults to a new run. Still open: telling the web search model its search limit plus a "Searches per web search" field (own PR; requalification needs Jordan's typed OK), and phase C (a live run, needs his OK).

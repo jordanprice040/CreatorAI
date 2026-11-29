@@ -42,6 +42,7 @@ import {
   PROPOSAL_DRAFTABLE_SECTIONS,
   PROPOSAL_SECTION_LABELS,
   type ProposalSectionDraft,
+  type SpecDraft,
 } from '@creator/contracts';
 import {
   autopilotChildLimits,
@@ -500,10 +501,17 @@ export type ProposalDrafter = (
   body: unknown,
 ) => Promise<ProposalSectionDraft>;
 
-/** A stable press id for the autopilot's one draft request per proposal step attempt. */
-function draftClientId(key: string) {
+/** ADR-0142: asks a model qualified for drafting specs for a whole-spec draft (the plan service). */
+export type SpecDrafter = (
+  ctx: CommandContext,
+  ws: string,
+  body: unknown,
+) => Promise<SpecDraft>;
+
+/** A stable press id for the autopilot's one draft request per proposal (or spec) step attempt. */
+function draftClientId(key: string, what = 'section') {
   const h = createHash('sha256')
-    .update(`autopilot-section-draft:${key}`)
+    .update(`autopilot-${what}-draft:${key}`)
     .digest('hex');
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-8${h.slice(17, 20)}-${h.slice(20, 32)}`;
 }
@@ -511,6 +519,8 @@ function draftClientId(key: string) {
 export interface AutopilotRunnerOptions {
   /** ADR-0101: the chat model's section drafts, used when the owner's setting allows. */
   drafts?: ProposalDrafter;
+  /** ADR-0142: whole-spec drafts, used when "Draft the spec, I freeze it" is on. */
+  specs?: SpecDrafter;
   /** How often a running workflow is read again. */
   pollMs?: number;
   /** Called on every wait (tests use it to run the workflow worker). */
@@ -557,6 +567,7 @@ export class AutopilotRunner {
   readonly #onWait: (() => Promise<unknown>) | null;
   readonly #recoverMs: number;
   readonly #drafts: ProposalDrafter | null;
+  readonly #specs: SpecDrafter | null;
   #watch: ReturnType<typeof setInterval> | null = null;
 
   constructor(
@@ -568,6 +579,7 @@ export class AutopilotRunner {
     this.#onWait = options.onWait ?? null;
     this.#recoverMs = options.recoverMs ?? 60_000;
     this.#drafts = options.drafts ?? null;
+    this.#specs = options.specs ?? null;
   }
 
   isActive(id: string) {
@@ -1433,6 +1445,17 @@ export class AutopilotRunner {
           ? { request: { draft_sections: 'ask' }, calls: 1 }
           : { request: { draft_sections: 'no_calls' }, calls: 0 };
       }
+      case 'spec': {
+        // ADR-0142: drafting the spec is one call of the autopilot's own limit, decided (and
+        // reserved) when the step is planned, like a proposal's section drafts.
+        const s = await this.#settings(ctx, ws).catch(() => null);
+        if (!s?.values.draft_spec) return { request: null, calls: 0 };
+        if (!this.#specs)
+          return { request: { draft_spec: 'no_service' }, calls: 0 };
+        return remaining >= 1
+          ? { request: { draft_spec: 'ask' }, calls: 1 }
+          : { request: { draft_spec: 'no_calls' }, calls: 0 };
+      }
       default:
         return { request: null, calls: 0 };
     }
@@ -1652,18 +1675,8 @@ export class AutopilotRunner {
           return await this.#gather(ctx, keyed, ws, a, step, signal);
         case 'proposal':
           return await this.#proposal(ctx, keyed, ws, a, step, signal);
-        case 'spec': {
-          const sel = carried(a.steps, 'select');
-          return {
-            stop: {
-              outcome: 'needs_person',
-              kind: 'spec',
-              note: `“${sel?.option?.title ?? 'The option'}” was selected for a bounded build. Writing and freezing its spec stays with you for now (Build › Spec); the autopilot does not write specs.`,
-              final:
-                'Writing and freezing the spec stays with you (Build › Spec); Continue cannot do it.',
-            },
-          };
-        }
+        case 'spec':
+          return await this.#spec(ctx, keyed, ws, a, step);
       }
     } catch (e) {
       // Only a step whose start call itself threw sent nothing (L-5); anything else may have
@@ -2796,6 +2809,147 @@ export class AutopilotRunner {
           `Saved the proposal “${draft.title}” for “${sel.option.title}”, drafted from the records; sections the records cannot fill say so.${drafted ? ` ${drafted}` : ''} Review it under Proposals.`,
           1200,
         ),
+      },
+    };
+  }
+
+  /**
+   * The stop at a software option chosen for a build. ADR-0142: with "Draft the spec, I freeze
+   * it" on when the step was planned, it first asks a model qualified for drafting specs for a
+   * whole-spec draft and saves it as an unfrozen spec (marked as drafted). Either way it stops:
+   * freezing sets the checks the build is judged by, and only a person does that (invariants 3
+   * and 8). A draft that cannot be asked for, fails or cannot be saved stops for a person to
+   * write the spec, and the note says why. A restart repeats the same press id and command key,
+   * so it never drafts or saves twice.
+   */
+  async #spec(
+    ctx: CommandContext,
+    keyed: CommandContext,
+    ws: string,
+    a: Autopilot,
+    step: AutopilotStep,
+  ): Promise<Result> {
+    const sel = carried(a.steps, 'select');
+    const title = sel?.option?.title ?? 'The option';
+    const yours = (why: string): Result => ({
+      stop: {
+        outcome: 'needs_person',
+        kind: 'spec',
+        note: cutText(
+          `“${title}” was selected for a bounded build. ${why} Writing and freezing its spec stays with you (Build › Spec).`,
+          1200,
+        ),
+        final:
+          'Writing and freezing the spec stays with you (Build › Spec); Continue cannot do it.',
+      },
+    });
+    const plan = step.request?.draft_spec;
+    if (!plan)
+      return yours(
+        `The autopilot did not draft it: “${AUTOPILOT_SETTING_TEXT.draft_spec.label}” is off under Autopilot settings.`,
+      );
+    if (plan === 'no_service' || !this.#specs)
+      return yours(
+        'The autopilot could not draft it: this studio has no plan connections.',
+      );
+    if (plan === 'no_calls')
+      return yours(
+        'The autopilot could not draft it: its call limit is used up.',
+      );
+    const option = sel?.option;
+    if (!option || sel.child?.kind !== 'selection')
+      return yours(
+        'The autopilot could not draft it: the selection is missing.',
+      );
+    const selectionId = sel.child.id;
+    try {
+      // A spec already saved for this choice (by a person, or an earlier attempt) is not drafted
+      // again; it waits to be frozen.
+      const saved = (
+        await this.store.listEntities(ctx, ws, { kind: 'specification' })
+      ).find((e) => {
+        const b = e.body as {
+          selection_id?: string;
+          alternative?: { id?: string };
+        };
+        return (
+          b.selection_id?.toLowerCase() === selectionId.toLowerCase() &&
+          b.alternative?.id?.toLowerCase() === option.id.toLowerCase()
+        );
+      });
+      if (saved)
+        return this.#specSaved(
+          title,
+          saved.id,
+          `A spec for it is already saved (“${saved.title}”), so the autopilot did not draft another.`,
+        );
+      const { routes } = await this.store.specDraftRoutes(ctx, ws, selectionId);
+      // The autopilot's own plan connection and model when they qualify, else the first route.
+      const own = a.config.resource_setup;
+      const route =
+        routes.find(
+          (r) =>
+            own.kind === 'subscription' &&
+            r.connection_id === own.connection_id &&
+            r.model_id === own.model_id,
+        ) ?? routes[0];
+      if (!route)
+        return yours(
+          'The autopilot could not draft it: no model is qualified for drafting specs on a connection it may use (Models and connections › Qualify, “drafting specs”).',
+        );
+      const d = await this.#specs(ctx, ws, {
+        client_id: draftClientId(step.key ?? `${a.id}:${step.attempt}`, 'spec'),
+        kind: 'spec',
+        selection_id: selectionId,
+        alternative: { id: option.id, version: option.version },
+        product: 'cli',
+        connection_id: route.connection_id,
+        model_id: route.model_id,
+        check: null,
+        case_index: null,
+      });
+      if (d.state === 'pending')
+        return yours(
+          'A draft of its spec is already on its way; it will appear beside the form under Build › Spec.',
+        );
+      const r = d.result?.kind === 'spec' ? d.result : null;
+      if (d.state !== 'completed' || !r)
+        return yours(
+          `${d.model_id}’s draft ${d.state === 'refused' ? 'was not sent' : 'failed'}${d.reason ? `: ${d.reason}` : '.'}`,
+        );
+      const made = await this.store.createSpec(keyed, ws, {
+        selection_id: selectionId,
+        alternative: { id: option.id, version: option.version },
+        title: cutText(r.title, 300),
+        content: r.content,
+        draft_ids: [d.id],
+      });
+      const problems = d.problems.length
+        ? ` The studio found ${d.problems.length} problem${d.problems.length === 1 ? '' : 's'} in its cases; they show beside the draft.`
+        : '';
+      return this.#specSaved(
+        title,
+        made.spec.id,
+        `${d.model_id} drafted the spec “${r.title}” and the autopilot saved it, not frozen.${problems}`,
+      );
+    } catch (e) {
+      return yours(`The autopilot could not draft or save it: ${said(e)}`);
+    }
+  }
+
+  /** ADR-0142: the stop at a saved, unfrozen spec, which only a person freezes. */
+  #specSaved(title: string, specId: string, what: string): Result {
+    return {
+      stop: {
+        outcome: 'needs_person',
+        kind: 'spec',
+        child: { kind: 'specification', id: specId },
+        note: cutText(
+          `“${title}” was selected for a bounded build. ${what} Read it, change it if you like, and freeze it under Build › Spec: only you freeze a spec, because it sets the checks the build is judged by.`,
+          1200,
+        ),
+        final:
+          'Freezing the spec stays with you (Build › Spec); Continue cannot do it.',
       },
     };
   }
