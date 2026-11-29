@@ -4682,8 +4682,16 @@ export class ConnectionStore extends AutomationStore {
             'product.commit_build',
             admission,
           )) !== null
-        )
+        ) {
           admission = await admit();
+          // Review N-3: the answer just recorded must admit this build. If it ever did not,
+          // throwing rolls the answer and its one-time grant back instead of leaving them.
+          if (admission.verdict !== 'allow' || !admission.covered_by)
+            throw fail(
+              'INVALID_TRANSITION',
+              `Your Start build approval did not admit this build: ${admission.explanation}`,
+            );
+        }
       }
       if (admission.verdict !== 'allow' || !admission.covered_by) {
         // The scope this build asks the person to approve. The decision is shared by builds of

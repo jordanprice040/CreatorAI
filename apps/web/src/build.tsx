@@ -15,6 +15,7 @@ import {
 } from 'react';
 import {
   ArtifactSummarySchema,
+  DecisionSchema,
   buildCaseCount,
   EnvelopeSchema,
   PlanConnectionSchema,
@@ -1062,10 +1063,11 @@ function Product({
 }) {
   const { standard } = useViewMode();
   // ADR-0143: whether pressing Start build is the build's approval in this workspace.
+  const ownSettings = useOwnClick(`workspaces/${workspaceId}`);
   const ownClick =
-    useOwnClick(`workspaces/${workspaceId}`)?.actions.includes(
-      'product.commit_build',
-    ) ?? false;
+    ownSettings?.actions.includes('product.commit_build') ?? false;
+  /** Review N-2: only a reader who may change the setting is pointed at it. */
+  const canOwnClick = ownSettings?.can_change ?? false;
   const p = entry.product;
   // Only the newest: once a later build ran, an old interruption needs nothing more.
   const newest = entry.builds[0];
@@ -1243,6 +1245,7 @@ function Product({
                 fixes={fixes}
                 busy={busy || builds.some((b) => b.state === 'running')}
                 ownClick={ownClick}
+                canOwnClick={canOwnClick}
                 start={(plan) =>
                   act(
                     async () => {
@@ -1329,21 +1332,20 @@ function Product({
                           </button>
                         </>
                       ))}
-                    {/* ADR-0143: the approval this stop asks for can be the Start build click. */}
+                    {/* ADR-0143 (review L-1): offered only when the stop waits on a build
+                        authorization, the one stop the setting would have skipped. */}
                     {b.state === 'checkpoint' &&
                       b === builds[0] &&
                       /admission/i.test(b.reason ?? '') &&
-                      owner &&
+                      decisionInReason(b.reason) &&
+                      canOwnClick &&
                       !ownClick && (
-                        <small>
-                          {' '}
-                          <button
-                            className="text"
-                            onClick={() => open('settings', 'own-click')}
-                          >
-                            Let Start build be the approval next time
-                          </button>
-                        </small>
+                        <OwnClickHint
+                          key={`hint-${decisionInReason(b.reason)}`}
+                          workspace={workspaceId}
+                          decisionId={decisionInReason(b.reason)!}
+                          open={() => open('settings', 'own-click')}
+                        />
                       )}
                     {b.package?.state === 'running' && (
                       <small> · packaging…</small>
@@ -1478,6 +1480,7 @@ function StartBuild({
   fixture,
   busy,
   ownClick,
+  canOwnClick,
   start,
   open,
   fixes,
@@ -1492,6 +1495,8 @@ function StartBuild({
   busy: boolean;
   /** ADR-0143: pressing Start build is this build's approval (Settings › Approve with my own click). */
   ownClick: boolean;
+  /** Review N-2: whether this reader may change that setting (a tester account may not). */
+  canOwnClick: boolean;
   open: (view: View, id?: string) => void;
   start: (plan: unknown) => Promise<void>;
   /** ADR-0087: where the owner presses fixes for the reasons below in place. */
@@ -2005,17 +2010,58 @@ function StartBuild({
           </>
         ) : (
           <>
-            If no grant covers it, the build stops once for you to approve it.{' '}
-            <button
-              className="text"
-              type="button"
-              onClick={() => open('settings', 'own-click')}
-            >
-              Let Start build be the approval
-            </button>
+            If no grant covers it, the build stops once for you to approve it.
+            {canOwnClick && (
+              <>
+                {' '}
+                <button
+                  className="text"
+                  type="button"
+                  onClick={() => open('settings', 'own-click')}
+                >
+                  Let Start build be the approval
+                </button>
+              </>
+            )}
           </>
         )}
       </p>
     </form>
+  );
+}
+
+/**
+ * ADR-0143 review L-1: "Let Start build be the approval next time", shown only while the stop
+ * waits on a pending authorization of a build (not a value question such as humility, an
+ * assumption or ethics, which the setting never skips).
+ */
+function OwnClickHint({
+  workspace,
+  decisionId,
+  open,
+}: {
+  workspace: string;
+  decisionId: string;
+  open: () => void;
+}) {
+  const d = useLoad(
+    () =>
+      api(DecisionSchema, `workspaces/${workspace}/decisions/${decisionId}`),
+    [workspace, decisionId],
+  ).data;
+  if (
+    !d ||
+    d.status !== 'pending' ||
+    d.kind !== 'authorization' ||
+    d.binding?.action_type !== 'product.commit_build'
+  )
+    return null;
+  return (
+    <small>
+      {' '}
+      <button className="text" onClick={open}>
+        Let Start build be the approval next time
+      </button>
+    </small>
   );
 }

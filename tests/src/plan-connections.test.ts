@@ -2885,6 +2885,20 @@ test('ADR-0143: with "Approve with my own click" on, the owner pressing Start bu
   const notClick = await press({}, false);
   assert.equal(notClick.admission.verdict, 'request_human');
   assert.equal(notClick.admission.decision_id, waiting);
+  // Review L-2: an autopilot's press, even marked as a click, gets no approval.
+  const byAutopilot = await store.admitBuild(
+    autopilot,
+    ws.id,
+    run,
+    build(),
+    true,
+  );
+  assert.equal(byAutopilot.admission.verdict, 'request_human');
+  assert.equal(byAutopilot.approval, null);
+  assert.equal(
+    (await store.getDecision(owner, ws.id, waiting)).status,
+    'pending',
+  );
 
   // The press answers the waiting approval for the owner, names the setting, and admits.
   const pressed = await press();
@@ -2901,6 +2915,18 @@ test('ADR-0143: with "Approve with my own click" on, the owner pressing Start bu
   assert.equal(grant.scope, 'once');
   assert.equal(grant.status, 'consumed');
   assert.equal(pressed.approval?.grant_id, grant.id);
+  // Review L-2: the answer's audit record says it came from the setting, and which version.
+  const audit = (
+    await s.db.pool.query(
+      `select payload from audit_events where workspace_id = $1
+         and action = 'decision.answered' and subject_id = $2`,
+      [ws.id, waiting],
+    )
+  ).rows;
+  assert.equal(audit.length, 1);
+  assert.equal(audit[0].payload.via, 'own_click');
+  assert.equal(audit[0].payload.own_click_settings_version, 1);
+  assert.equal(audit[0].payload.grant_id, grant.id);
 
   // An approval another start asked for other settings is a separate decision: it keeps
   // waiting for the person, and the press approves only its own build's scope.

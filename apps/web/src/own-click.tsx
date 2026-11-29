@@ -81,7 +81,7 @@ export function OwnClickPanel({
   }
 
   return (
-    <div aria-labelledby="own-click-title">
+    <div>
       <Explain short="Let your own click on a button be its approval. Off by default.">
         When you press the button for an action listed here, that press is the
         action’s one approval: it goes ahead at once instead of stopping for a
