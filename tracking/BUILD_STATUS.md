@@ -69,6 +69,10 @@ rerun, N3 check 13 with `cargo test`, F11 slice 2); then the owner's choice betw
 build phase 2 (B5 PyPI packages first). Do not automatically install, publish, run a live provider or advance the
 pilot or thesis. Accepted owner decisions and existing scoped grants remain authoritative.
 
+## November 29 update — thesis draft 3 (docs only, no migration or ADR)
+
+`docs/thesis/` draft 3 describes main `22cc904` (schema 81): the tester installer and 0.1.9 (ADR-0135, clean-machine check as an owner report), uploads as evidence (ADR-0134), the November 28 autopilot stop on 0.1.9 and the friction audit, ADR-0136/0137/0139, Decide automation and the owner gate override (ADR-0138), and the web search limit (ADR-0140, web search unavailable until `web-discovery-v3` passes). Open PRs #259, #263, #265, #266 and #267 are listed as work in progress only (Section 5.6, E26). Section 6 (AI-only run, ADR-0133) stays a placeholder: the run was started on November 28, but no records are exported and the frozen analysis has not run; its two known deviations (second PC's installed app, backup after the run) are named. Evidence E20–E26 added; the full `pnpm test:db` for draft 3 is in `tracking/evidence/thesis-draft-3-2026-11-29/`. Next: export the AI-only records, commit the frozen analysis, then write Section 6 from it.
+
 ## November 28 update — web search told its search limit (ADR-0140, no migration)
 
 The scout's prompt and input state its search limit (role version 3), and both web search forms have a "Searches per web search" field (1 to 10, the plan route's own bound). The web discovery benchmark is now web-discovery-v3: v2's viewed held-out scout cases became practice and three fresh held-out scout cases test limits 1, 5 and 10; the held-out guard no longer counts a web case's derived input in its key (review of #262). After this merges, web search needs the model qualified again on web-discovery-v3 under Models and connections before it can run: live plan requests, Jordan's typed OK.
