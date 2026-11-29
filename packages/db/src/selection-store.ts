@@ -1835,6 +1835,13 @@ export class SelectionStore extends TeamStore {
     ctx = normalize(ctx);
     ws = uuid(ws);
     runId = uuid(runId);
+    // ADR-0142 (review 1 of #266, N-4): the frozen spec sets the checks a build is judged by,
+    // so an autopilot never freezes one, whatever its settings (invariants 3 and 8).
+    if (ctx.autopilot)
+      throw fail(
+        'ACCESS_DENIED',
+        'An autopilot never freezes a spec; a person freezes it under Build › Spec.',
+      );
     const req = parse(FreezeSpecRequestSchema, raw);
     const specId = req.spec.id.toLowerCase();
     return this.idempotent(

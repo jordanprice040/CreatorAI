@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import {
   ContractError,
+  RECIPE_BENCHMARKS,
   RECIPE_BENCHMARK_IDS,
   RECIPE_BENCHMARK_INFO,
   RecipeBenchmarkIdSchema,
@@ -11,6 +12,7 @@ import {
   parse,
   recipeQualificationMaxRequests,
   type RecipeAttemptResult,
+  type RecipeBenchmarkId,
   type RecipeBenchmarkOffers,
   type RecipePassBar,
   type RecipeQualificationRecord,
@@ -156,23 +158,52 @@ export async function startRecipeQualification(
   root = RECIPE_BENCHMARKS_ROOT,
 ): Promise<RecipeQualificationRecord> {
   const req = parse(StartRecipeQualificationRequestSchema, raw);
-  const bench = await loadRecipeBenchmark(req.benchmark_id, root).catch(
-    (e: unknown) => {
+  const then = req.then ?? [];
+  // ADR-0141: a series runs only benchmarks that lift a build label (never the thesis tasks),
+  // each once.
+  if (then.length) {
+    const lifting = new Set(Object.values(RECIPE_BENCHMARKS).flat());
+    const ids = [req.benchmark_id, ...then];
+    const problems: string[] = [];
+    for (const b of ids)
+      if (!lifting.has(b))
+        problems.push(
+          `${b} lifts no build label, so it can't be part of a series.`,
+        );
+    if (new Set(ids).size !== ids.length)
+      problems.push('A series names each benchmark once.');
+    if (problems.length)
+      throw new ContractError(
+        'INVALID_CONTRACT',
+        "This series of build qualifications can't start.",
+        problems,
+      );
+  }
+  const bind = async (id: RecipeBenchmarkId) => {
+    const bench = await loadRecipeBenchmark(id, root).catch((e: unknown) => {
       throw new ContractError(
         'INVALID_CONFIG',
-        `This benchmark can't run: ${e instanceof Error ? e.message : String(e)}`,
+        `This benchmark can't run${then.length ? ` (${id})` : ''}: ${e instanceof Error ? e.message : String(e)}`,
       );
-    },
-  );
+    });
+    return {
+      benchmark_id: id,
+      recipe: bench.info.recipe,
+      attempts_needed: bench.info.attempts,
+      freeze_sha256: bench.freeze_sha256,
+      ...currentRolePromptHashes(),
+      min_input_chars: Math.max(
+        firstBuilderInputFloor(bench),
+        bench.info.min_input_chars,
+      ),
+    };
+  };
+  const first = await bind(req.benchmark_id);
+  const queued = [];
+  for (const id of then) queued.push(await bind(id));
   return store.startRecipeQualification(ctx, ws, connectionId, req, {
-    recipe: bench.info.recipe,
-    attempts_needed: bench.info.attempts,
-    freeze_sha256: bench.freeze_sha256,
-    ...currentRolePromptHashes(),
-    min_input_chars: Math.max(
-      firstBuilderInputFloor(bench),
-      bench.info.min_input_chars,
-    ),
+    ...first,
+    queued,
   });
 }
 

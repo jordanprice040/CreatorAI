@@ -42,6 +42,33 @@ const m = (await loadWeb('build-qualification.ts')) as {
       | { kind: 'codex' | 'broker' },
     cases: number,
   ) => string | null;
+  BUILD_SIZES: readonly Size[];
+  sizeStatus: (
+    size: Size,
+    input: {
+      records: readonly RecipeQualificationRecord[];
+      prompts: RecipeBenchmarkOffers['role_prompts'] | null;
+      model: string;
+      qualifications: readonly PlanQualification[];
+    },
+  ) => { state: string; text: string };
+  seriesOffers: (
+    statuses: ReadonlyMap<string, { state: string; text: string }>,
+    offers: readonly Offer[],
+  ) => { size: Size; offer: Offer }[];
+  seriesPacket: (
+    plan: readonly { size: Size; offer: Offer }[],
+    model: string,
+    fixture: boolean,
+    requestsLeft: number | null,
+  ) => string[];
+  benchmarkUse: (o: Offer) => string;
+};
+type Size = {
+  key: string;
+  label: string;
+  recipe: string;
+  benchmark: string | null;
 };
 
 const prompts = {
@@ -101,6 +128,8 @@ const record = (
   reason: null,
   evidence: null,
   attempts: [],
+  queued: [],
+  queue_note: null,
   executing: false,
   version: 5,
   created_by: randomUUID(),
@@ -229,7 +258,7 @@ test('ADR-0112 review L-2: the Build note says when a Python package will or may
   );
   assert.match(
     m.pythonBuildNote({ kind: 'roles', model_id: 'm', qualified: false }, 22)!,
-    /froze 22 cases, so its package will be an unqualified trial: m has not passed p14-larger-ledgercheck-v5/,
+    /froze 22 cases, so its package will be an unqualified trial: m is not yet qualified for larger Python programs/,
   );
   assert.match(
     m.pythonBuildNote({ kind: 'roles', model_id: 'm', qualified: false }, 10)!,
@@ -257,5 +286,151 @@ test('ADR-0112 review L-2: the Build note says when a Python package will or may
   assert.match(
     m.recordLine(larger({ reviewer_prompt_sha256: 'e'.repeat(64) }), prompts),
     /no longer lifts the trial label/,
+  );
+});
+
+test('ADR-0141: each build size says where it stands, by the rule the build labels use', () => {
+  const sizes = new Map(m.BUILD_SIZES.map((x) => [x.key, x]));
+  const web = sizes.get('web')!;
+  const larger = sizes.get('larger_python')!;
+  const small = sizes.get('small_python')!;
+  const base = {
+    records: [] as RecipeQualificationRecord[],
+    prompts,
+    model: 'm',
+    qualifications: [role('patch_build'), role('independent_review')],
+  };
+  const st = (size: Size, over: Partial<typeof base> = {}) =>
+    m.sizeStatus(size, { ...base, ...over });
+  assert.equal(st(small).state, 'ready');
+  assert.equal(
+    st(small, { qualifications: [role('patch_build')] }).state,
+    'needs_roles',
+  );
+  assert.equal(st(web).state, 'not_yet');
+  assert.equal(st(web, { records: [record()] }).state, 'qualified');
+  // A web pass says nothing about larger Python builds, and a v5 larger pass counts as v6 does.
+  assert.equal(st(larger, { records: [record()] }).state, 'not_yet');
+  for (const id of ['p14-larger-ledgercheck-v5', 'p14-larger-ledgercheck-v6'])
+    assert.equal(
+      st(larger, {
+        records: [record({ recipe: 'python-build/1', benchmark_id: id })],
+      }).state,
+      'qualified',
+    );
+  // p14-xl-v1 and the small benchmark lift no label, so they qualify no size.
+  for (const id of ['p14-xl-v1', 'p14-small-wordtally-v5'])
+    assert.equal(
+      st(larger, {
+        records: [record({ recipe: 'python-build/1', benchmark_id: id })],
+      }).state,
+      'not_yet',
+    );
+  assert.equal(
+    st(web, { records: [record({ builder_prompt_sha256: 'e'.repeat(64) })] })
+      .state,
+    'older_prompts',
+  );
+  assert.equal(
+    st(web, { records: [record({ fixture: true })] }).state,
+    'fixture',
+  );
+  assert.equal(
+    st(web, { records: [record({ model_id: 'other' })] }).state,
+    'not_yet',
+  );
+  assert.match(
+    st(web, {
+      records: [
+        record({
+          state: 'not_qualified',
+          passed: 1,
+          reason: 'Attempt 2 failed.',
+        }),
+      ],
+    }).text,
+    /last try \(p15-small-signup-v5, .*\) ended not qualified: Attempt 2 failed\./,
+  );
+  assert.equal(
+    st(web, { records: [record({ state: 'running', passed: 1 })] }).state,
+    'running',
+  );
+  // ADR-0141: a size queued behind the running one says so.
+  assert.match(
+    st(web, {
+      records: [
+        record({
+          state: 'running',
+          recipe: 'python-build/1',
+          benchmark_id: 'p14-larger-ledgercheck-v6',
+          queued: ['p15-small-signup-v5'],
+        }),
+      ],
+    }).text,
+    /^Queued: starts by itself after p14-larger-ledgercheck-v6/,
+  );
+});
+
+test('ADR-0141: "Qualify for all build sizes" runs only the sizes that need it, larger Python first, and states the most it can use against the cap', () => {
+  const ledger: Offer = {
+    ...offer,
+    id: 'p14-larger-ledgercheck-v6',
+    recipe: 'python-build/1',
+    scale: 'larger',
+    label: 'Python program, larger',
+    max_requests: 36,
+  };
+  const offers = [offer, ledger];
+  const statuses = (web: string, larger: string) =>
+    new Map([
+      ['small_python', { state: 'ready', text: '' }],
+      ['web', { state: web, text: '' }],
+      ['larger_python', { state: larger, text: '' }],
+    ]);
+  assert.deepEqual(
+    m
+      .seriesOffers(statuses('not_yet', 'older_prompts'), offers)
+      .map((p) => p.offer.id),
+    ['p14-larger-ledgercheck-v6', 'p15-small-signup-v5'],
+  );
+  for (const done of ['qualified', 'running', 'queued', 'fixture'])
+    assert.deepEqual(
+      m.seriesOffers(statuses(done, 'not_yet'), offers).map((p) => p.offer.id),
+      ['p14-larger-ledgercheck-v6'],
+    );
+  const plan = m.seriesOffers(statuses('not_yet', 'not_yet'), offers);
+  const fits = m.seriesPacket(plan, 'm', false, 100).join(' ');
+  assert.match(fits, /2 qualifications, one after another/);
+  assert.match(fits, /at most 60 \(36 \+ 24\)/);
+  assert.match(fits, /Usually about 12 plan requests/);
+  assert.match(
+    fits,
+    /room for 100 more requests, so even the most it can use fits/,
+  );
+  assert.match(fits, /first that does not qualify ends the series/);
+  const tight = m.seriesPacket(plan, 'm', false, 40).join(' ');
+  assert.match(
+    tight,
+    /room for 40 more requests, fewer than the most it can use/,
+  );
+  assert.doesNotMatch(
+    m.seriesPacket(plan.slice(0, 1), 'm', true, null).join(' '),
+    /one after another|daily cap has room/,
+  );
+  assert.match(m.seriesPacket(plan, 'm', true, null).join(' '), /fixture/);
+});
+
+test('ADR-0141: More benchmarks says what each one is for', () => {
+  assert.match(
+    m.benchmarkUse({ ...offer, id: 'ai-run-loans-v1' } as Offer),
+    /thesis AI-only run/,
+  );
+  assert.match(
+    m.benchmarkUse({ ...offer, id: 'p14-xl-v1' } as Offer),
+    /lifts no build label/,
+  );
+  assert.match(
+    m.benchmarkUse({ ...offer, id: 'p14-larger-ledgercheck-v5' } as Offer),
+    /also counts for larger Python/,
   );
 });
