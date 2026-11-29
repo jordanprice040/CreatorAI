@@ -64,7 +64,7 @@ python scripts/verify-development-tools.py
 
 The verification script requires Python 3.11+, Node/npm, installed Edge and network access. It records dated MCP evidence in `tracking/evidence/development-tools/mcp-verification.json`, makes no Firecrawl data-tool calls, and closes the browser it opens. A failure stays a failure rather than substituting a fixture.
 
-Project config currently contains this machine's absolute working directory. Update `creator_playwright.cwd` if moving the checkout; on another OS choose an installed browser and a suitable npx command. The Playwright package version is pinned; npx keeps its downloaded package in the normal npm cache. No application dependency or lockfile was changed.
+`creator_playwright` has no `cwd`, so it runs in the checkout Codex starts from (start Codex from the repository root), and the verification script runs it from the script's own checkout. On another OS choose an installed browser and a suitable npx command. The Playwright package version is pinned; npx keeps its downloaded package in the normal npm cache. No application dependency or lockfile was changed.
 
 Impeccable's engine is in `.agents/skills/impeccable/scripts/bin/windows-x64/impeccable.exe`, ignored by Git. Its version probe passed after checking the release SHA256 sidecar. The launcher can restore a missing engine from its pinned release; review its cache destination on another machine. No Impeccable hooks, browser overlay, project redesign or `PRODUCT.md` generation was run as part of installation. Existing project context should inform any later design setup.
 
