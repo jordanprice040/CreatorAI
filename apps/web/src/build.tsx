@@ -1,3 +1,4 @@
+import { useOwnClick } from './own-click.js';
 import { plainReason } from './plain-words.js';
 import { InlineApproval } from './inline-approval.js';
 import { decisionInReason } from './inline-approval-rules.js';
@@ -1060,6 +1061,11 @@ function Product({
   fixes: FixContext;
 }) {
   const { standard } = useViewMode();
+  // ADR-0143: whether pressing Start build is the build's approval in this workspace.
+  const ownClick =
+    useOwnClick(`workspaces/${workspaceId}`)?.actions.includes(
+      'product.commit_build',
+    ) ?? false;
   const p = entry.product;
   // Only the newest: once a later build ran, an old interruption needs nothing more.
   const newest = entry.builds[0];
@@ -1236,6 +1242,7 @@ function Product({
                 open={open}
                 fixes={fixes}
                 busy={busy || builds.some((b) => b.state === 'running')}
+                ownClick={ownClick}
                 start={(plan) =>
                   act(
                     async () => {
@@ -1244,6 +1251,9 @@ function Product({
                           task_id: task.id,
                           expected_commit: task.head ?? task.base_commit,
                           plan,
+                          // ADR-0143: this is the owner's own press of Start build; the
+                          // server uses it as the approval only when the setting is on.
+                          own_click: true,
                         }),
                       );
                       return r;
@@ -1319,6 +1329,22 @@ function Product({
                           </button>
                         </>
                       ))}
+                    {/* ADR-0143: the approval this stop asks for can be the Start build click. */}
+                    {b.state === 'checkpoint' &&
+                      b === builds[0] &&
+                      /admission/i.test(b.reason ?? '') &&
+                      owner &&
+                      !ownClick && (
+                        <small>
+                          {' '}
+                          <button
+                            className="text"
+                            onClick={() => open('settings', 'own-click')}
+                          >
+                            Let Start build be the approval next time
+                          </button>
+                        </small>
+                      )}
                     {b.package?.state === 'running' && (
                       <small> · packaging…</small>
                     )}
@@ -1451,6 +1477,7 @@ function StartBuild({
   data,
   fixture,
   busy,
+  ownClick,
   start,
   open,
   fixes,
@@ -1463,6 +1490,8 @@ function StartBuild({
   data: Data;
   fixture: boolean;
   busy: boolean;
+  /** ADR-0143: pressing Start build is this build's approval (Settings › Approve with my own click). */
+  ownClick: boolean;
   open: (view: View, id?: string) => void;
   start: (plan: unknown) => Promise<void>;
   /** ADR-0087: where the owner presses fixes for the reasons below in place. */
@@ -1960,6 +1989,33 @@ function StartBuild({
           Start build
         </button>
       </div>
+      <p className="small">
+        {ownClick ? (
+          <>
+            Pressing Start build is this build&apos;s approval, with the limits
+            above (your setting under{' '}
+            <button
+              className="text"
+              type="button"
+              onClick={() => open('settings', 'own-click')}
+            >
+              Settings › Approve with my own click
+            </button>
+            ). A humility, assumption or ethics question still stops for you.
+          </>
+        ) : (
+          <>
+            If no grant covers it, the build stops once for you to approve it.{' '}
+            <button
+              className="text"
+              type="button"
+              onClick={() => open('settings', 'own-click')}
+            >
+              Let Start build be the approval
+            </button>
+          </>
+        )}
+      </p>
     </form>
   );
 }

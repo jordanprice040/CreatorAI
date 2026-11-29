@@ -131,6 +131,8 @@ const COUNTED = [
   // ADR-0123: backup settings and the record of each backup, check and restore.
   'backup_settings',
   'backup_runs',
+  // ADR-0143: the owner's "Approve with my own click" settings.
+  'own_click_settings',
 ] as const;
 
 /** Splits the password out so it reaches pg tools by environment, never by argv or logs. */

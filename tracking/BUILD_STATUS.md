@@ -69,6 +69,10 @@ rerun, N3 check 13 with `cargo test`, F11 slice 2); then the owner's choice betw
 build phase 2 (B5 PyPI packages first). Do not automatically install, publish, run a live provider or advance the
 pilot or thesis. Accepted owner decisions and existing scoped grants remain authoritative.
 
+## November 29 update — Approve with my own click (ADR-0143, migration 84)
+
+Settings › "Approve with my own click" lets the owner make pressing Start build the build's one approval, so a build no grant covers starts at once instead of stopping for "Approve once". Off by default; autopilots, the CLI route, value questions (humility, assumptions, ethics) and every budget, cap and the runtime ceiling are unchanged. Migration 84 (82 and 83 are reserved for the parallel qualification and spec-drafting PRs; renumber if needed when they merge). The dev studio and installed app need the migration before they run it. Checks: typecheck, format, `pnpm test:db` in the cloud (see the PR).
+
 ## November 28 update — Decide without the busywork (ADR-0138, migration 81)
 
 Owner gate override in Decide (warning, reason and confirmation; recorded on the selection and as `selection.gate_overridden`; never by an autopilot), validation plans (proposals) for custom software taken to validation, the autopilot carrying "Validate before building" on instead of stopping, the "Decide for me" autopilot setting (part of Hands-off), and a build covered by the option's humility review from Decide. Checks run in the cloud on a throwaway PostgreSQL: typecheck, format, new `tests/src/gate-override.test.ts` (3 tests, mutation-checked on the freeze and humility paths) and two ADR-0138 tests in `autopilot.test.ts`. Built on PR #260's branch. Review 1 fixes: overrides in the project report, the override names the options it passes, the runbook export reports the option's review, editor/tester refusal, a changed gate reason blocking the freeze, and Decide for me leaving an overridden choice alone are tested (gate-override.test.ts now 4 tests).

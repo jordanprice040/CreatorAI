@@ -4187,6 +4187,21 @@ alter table selections add constraint selections_gate_override_check check (
   and (jsonb_array_length(gate_overrides) = 0 or autopilot_id is null));
 `,
   },
+  {
+    // ADR-0143: the owner's "Approve with my own click" settings (one versioned row per
+    // workspace; every change is audited). Numbers 82 and 83 are reserved for parallel work.
+    version: 84,
+    name: 'own_click_settings',
+    sql: `
+create table own_click_settings (
+ workspace_id uuid primary key references workspaces(id),
+ actions text[] not null default '{}',
+ version integer not null check (version >= 1),
+ updated_by uuid not null references actors(id),
+ updated_at timestamptz not null default clock_timestamp()
+);
+`,
+  },
 ];
 
 export function migrationChecksum(m: Migration): string {

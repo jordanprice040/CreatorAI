@@ -66,6 +66,11 @@ const StartBuildBody = z.strictObject({
   task_id: uuid,
   expected_commit: z.string().regex(/^[0-9a-f]{40}$/),
   plan: buildPlanSchema.omit({ cases: true }),
+  /**
+   * ADR-0143: the owner pressed Start build on the Build page for exactly this plan. With
+   * "Approve with my own click" on for Start build, that press is the build's one approval.
+   */
+  own_click: z.boolean().optional(),
 });
 const PackageBody = z.strictObject({ build_id: uuid });
 const SampleBody = z.strictObject({ spec_id: uuid });
@@ -224,6 +229,7 @@ export class StudioBuilds {
     request: CommandContext,
     ws: string,
     product: Product,
+    ownClick = false,
   ): BuildPorts {
     const ctx = bare(request);
     let coverage: { grant_id: string; grant_version: number } | null = null;
@@ -277,25 +283,31 @@ export class StudioBuilds {
       authorize: async (plan, scope) => {
         const { admission, approval } = via(
           BuildApprovalResultSchema,
-          await this.store.admitBuild(ctx, ws, plan.run_id, {
-            build_id: scope.build_id,
-            product_id: scope.product_id,
-            task_id: scope.task_id,
-            spec: {
-              id: product.binding.spec_id,
-              version: product.binding.spec_version,
+          await this.store.admitBuild(
+            ctx,
+            ws,
+            plan.run_id,
+            {
+              build_id: scope.build_id,
+              product_id: scope.product_id,
+              task_id: scope.task_id,
+              spec: {
+                id: product.binding.spec_id,
+                version: product.binding.spec_version,
+              },
+              spec_hash: product.binding.spec_hash,
+              plan_hash: scope.plan_hash,
+              route: scope.route,
+              connection_id: scope.connection_id,
+              model_id: scope.model_id,
+              data_class: plan.data_class,
+              humility_review: plan.humility_review,
+              request_limit: scope.request_limit,
+              max_repairs: scope.max_repairs,
+              expires_at: scope.expires_at,
             },
-            spec_hash: product.binding.spec_hash,
-            plan_hash: scope.plan_hash,
-            route: scope.route,
-            connection_id: scope.connection_id,
-            model_id: scope.model_id,
-            data_class: plan.data_class,
-            humility_review: plan.humility_review,
-            request_limit: scope.request_limit,
-            max_repairs: scope.max_repairs,
-            expires_at: scope.expires_at,
-          }),
+            ownClick,
+          ),
         );
         if (admission.verdict !== 'allow' || !approval)
           throw new Error(
@@ -574,7 +586,7 @@ export class StudioBuilds {
     p: Product,
     req: z.infer<typeof StartBuildBody>,
   ): Promise<BuildStarted> {
-    const ports = this.ports(ctx, ws, p);
+    const ports = this.ports(ctx, ws, p, req.own_click === true);
     const { spec } = await ports.current();
     const task = await this.artifacts.products.task(p.id, req.task_id);
     // ADR-0121: a checkout removed by storage cleanup comes back from its branch first.

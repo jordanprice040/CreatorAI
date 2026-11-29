@@ -1460,3 +1460,7 @@ blocked folded section, N-A walk selector) followed. Next: re-review, then the i
   known no-`pwsh` wrapper tests); no test file covers the drop component, so the later review fix is covered by the walk.
 - Not yet seen: a real file drag onto the installed app on Windows. That needs a build from this branch on Jordan's
   PC (or the next release, 0.1.9 or higher).
+
+## November 29 handoff — Approve with my own click (ADR-0143, migration 84)
+
+What changed is in ADR-0143. Schema becomes 84 when this merges (82 and 83 are reserved for the qualification and spec-drafting threads; `migrate` applies any listed version not yet applied, so a database at 84 takes 82 and 83 when they land). Open follow-ups: offer more actions (spec freeze, Decide approvals) one by one; walk the setting in the installed app.
