@@ -11,6 +11,7 @@ import {
   routinePolicySummary,
   type AutopilotConfig,
   type SelectRequest,
+  type SpecDraft,
 } from '@creator/contracts';
 import {
   DISCOVERY_SCENARIOS,
@@ -24,7 +25,7 @@ import { FixtureAdapter, PlanConnectionService } from '@creator/broker';
 import { AutopilotRunner } from '@creator/api';
 import { discoverySetup, owner } from './discovery-harness.js';
 import { FAKE_MODEL as MODEL, connect, fakeHost } from './proposal-harness.js';
-import { fakeCalls } from './claude-fake.js';
+import { SUBSCRIBED, fakeCalls, setFake } from './claude-fake.js';
 
 // ADR-0142 (Jordan, November 28): "Draft the spec, I freeze it". At a software option chosen for
 // a build, the autopilot asks a model qualified for drafting specs for a whole-spec draft, saves
@@ -208,11 +209,16 @@ test('ADR-0142: with the setting on, the autopilot drafts and saves an unfrozen 
   const before = calls();
   const sent = () => calls() - before;
 
-  const runner = new AutopilotRunner(store, null, {
-    pollMs: 5,
-    onWait: () => s.worker.settle(),
-    specs: (ctx, ws, body) => service.specDraft(ctx, ws, body),
-  });
+  // Tests wrap the press to stop or restart the autopilot while its draft is out.
+  let around = (call: () => Promise<SpecDraft>) => call();
+  const makeRunner = () =>
+    new AutopilotRunner(store, null, {
+      pollMs: 5,
+      onWait: () => s.worker.settle(),
+      specs: (ctx, ws, body) => around(() => service.specDraft(ctx, ws, body)),
+    });
+  let runner = makeRunner();
+  let current = '';
   const envelope = (await s.store.listEnvelopes(owner, s.ws.id))[0]!;
   const pricing = (await s.store.listPricing(owner, s.ws.id))[0]!;
   const config: AutopilotConfig = {
@@ -274,12 +280,17 @@ test('ADR-0142: with the setting on, the autopilot drafts and saves an unfrozen 
       config,
       summary_seen: autopilotSummary(config),
     });
+    current = a.id;
     await runner.settled(a.id);
     return store.getAutopilot(owner, s.ws.id, a.id);
   };
   const specs = async () =>
-    (await s.store.listEntities(owner, s.ws.id, { kind: 'specification' }))
-      .length;
+    (
+      await s.store.listEntities(owner, s.ws.id, {
+        kind: 'specification',
+        status: 'active',
+      })
+    ).length;
 
   // Off (the default): it stops at the spec for a person to write, sends nothing, saves nothing.
   const off = await startAt();
@@ -308,7 +319,49 @@ test('ADR-0142: with the setting on, the autopilot drafts and saves an unfrozen 
   assert.equal(sent(), 0);
   assert.equal(await specs(), 0);
   await qualify();
-  const on = await startAt();
+
+  // Review 1 of #266, L-4 (b): a draft that fails stops for a person with the reason; no spec.
+  setFake(host.config_dir, { status: SUBSCRIBED, text: 'Not a spec.' });
+  const failed = await startAt();
+  assert.equal(failed.steps.at(-1)!.child, null);
+  assert.match(failed.steps.at(-1)!.note, /draft failed/);
+  assert.equal(sent(), 1);
+  assert.equal(await specs(), 0);
+  setFake(host.config_dir, { status: SUBSCRIBED, text: SPEC_REPLY });
+
+  // M-1 / L-4 (c): Stop while the draft is out ends the autopilot at once and saves nothing;
+  // the draft still finishes and waits beside the form.
+  let out: Promise<SpecDraft> | null = null;
+  around = (call) => {
+    out = call();
+    return runner
+      .cancel(owner, s.ws.id, current, { reason: 'Test stop.' })
+      .then(() => out!);
+  };
+  const stopped = await startAt();
+  assert.equal(stopped.outcome, 'cancelled', stopped.explanation);
+  const draft = await out!;
+  assert.equal(draft.state, 'completed');
+  assert.equal(sent(), 2);
+  assert.equal(await specs(), 0);
+
+  // L-4 (a): the studio closes while the draft is out; the next one repeats the same press
+  // and command key, so the draft is not asked again and one spec is saved.
+  const closing = runner;
+  around = async (call) => {
+    const d = await call();
+    void closing.close();
+    return d;
+  };
+  const cut = await startAt();
+  assert.equal(cut.state, 'running');
+  assert.equal(sent(), 3);
+  assert.equal(await specs(), 0);
+  around = (call) => call();
+  runner = makeRunner();
+  await runner.recover();
+  await runner.settled(cut.id);
+  const on = await store.getAutopilot(owner, s.ws.id, cut.id);
   const onStop = on.steps.at(-1)!;
   assert.equal(on.outcome, 'needs_person', on.explanation);
   assert.equal(onStop.stop_kind, 'spec');
@@ -317,13 +370,15 @@ test('ADR-0142: with the setting on, the autopilot drafts and saves an unfrozen 
   assert.match(onStop.note, /drafted the spec “No-show flag tool”/);
   assert.match(onStop.note, /only you freeze a spec/);
   assert.ok(onStop.no_retry, 'Continue cannot freeze it');
-  assert.equal(sent(), 1);
+  assert.equal(sent(), 3);
+  assert.equal(await specs(), 1);
   const status = await s.store.specStatus(owner, s.ws.id, onStop.child!.id);
   assert.equal(status.frozen_current, false);
   assert.equal(status.latest_freeze, null);
   const saved = (
     await s.store.listEntities(owner, s.ws.id, { kind: 'specification' })
   )[0]!;
+  assert.equal(saved.id, onStop.child!.id);
   const body = saved.body as {
     selection_id: string;
     drafted?: { drafts: { kind: string; model_id: string }[]; edited: boolean };
@@ -342,6 +397,35 @@ test('ADR-0142: with the setting on, the autopilot drafts and saves an unfrozen 
   const againStop = again.steps.at(-1)!;
   assert.equal(againStop.child?.id, onStop.child!.id);
   assert.match(againStop.note, /already saved/);
-  assert.equal(sent(), 1);
+  // N-1: nothing was pressed, so the call it set aside went back.
+  assert.equal(againStop.calls, 0);
+  assert.equal(sent(), 3);
   assert.equal(await specs(), 1);
+
+  // L-1 / L-4 (d): an archived spec cannot be frozen, so the next autopilot drafts again.
+  await s.store.archiveEntity(owner, s.ws.id, saved.id, {
+    expected_version: saved.version,
+    reason: 'Starting over (test).',
+  });
+  const fresh = await startAt();
+  const freshStop = fresh.steps.at(-1)!;
+  assert.equal(freshStop.child?.kind, 'specification');
+  assert.notEqual(freshStop.child?.id, saved.id);
+  assert.equal(sent(), 4);
+  assert.equal(await specs(), 1);
+
+  // N-4: the store refuses an autopilot's freeze, whatever calls it.
+  await assert.rejects(
+    s.store.freezeSpec(
+      { ...owner, autopilot: { id: fresh.id } },
+      s.ws.id,
+      fresh.run_id,
+      {
+        spec: { id: freshStop.child!.id, version: 1 },
+        justification: 'Test.',
+        data_class: 'synthetic',
+      },
+    ),
+    /An autopilot never freezes a spec/,
+  );
 });

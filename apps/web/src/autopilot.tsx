@@ -178,6 +178,23 @@ export function Autopilot({
   const base = `workspaces/${workspace.id}`;
   // ADR-0100: a web search the owner's settings allow needs the run's approvals to cover it.
   const settings = useAutopilotSettings(base);
+  // Review 1 of #266, L-2: whether any model is qualified for drafting specs, so "Planned next"
+  // promises a draft only when one could be made (null while unknown).
+  const [canDraftSpecs, setCanDraftSpecs] = useState<boolean | null>(null);
+  const draftSpecOn = !!settings?.draft_spec;
+  useEffect(() => {
+    if (!draftSpecOn) return;
+    let live = true;
+    void api(
+      z.object({ routes: z.array(z.unknown()) }),
+      `${base}/spec-drafts/routes`,
+    )
+      .then((r) => live && setCanDraftSpecs(r.routes.length > 0))
+      .catch(() => live && setCanDraftSpecs(null));
+    return () => {
+      live = false;
+    };
+  }, [base, draftSpecOn]);
   const owner = workspace.role === 'owner';
   const fixture = workspace.record_mode === 'fixture';
   const ctx = useLoad(async () => {
@@ -577,9 +594,11 @@ export function Autopilot({
                     ? `Try again: ${AUTOPILOT_STAGE_LABEL[st].toLowerCase()}`
                     : AUTOPILOT_STAGE_LABEL[st]}
                   {st === 'proposal'
-                    ? settings?.draft_spec
-                      ? ' (a software option stops at its spec instead: the autopilot drafts it, then you freeze it)'
-                      : ' (a software option stops at its spec instead, for you to write and freeze)'
+                    ? !draftSpecOn
+                      ? ' (a software option stops at its spec instead, for you to write and freeze)'
+                      : canDraftSpecs === false
+                        ? ' (a software option stops at its spec instead, for you to write and freeze: no model is qualified for drafting specs)'
+                        : ' (a software option stops at its spec instead: the autopilot drafts it if it can, then you freeze it)'
                     : ''}
                 </li>
               ))}
@@ -684,6 +703,7 @@ export function Autopilot({
                 autopilot={a}
                 workspace={workspace}
                 acceptsHeld={!!settings?.accept_quote_checked_claims}
+                draftSpec={settings?.draft_spec}
                 open={open}
               />
             )}
@@ -702,6 +722,7 @@ export function Autopilot({
                 autopilot={a}
                 workspace={workspace}
                 acceptsHeld={!!settings?.accept_quote_checked_claims}
+                draftSpec={settings?.draft_spec}
                 open={open}
               />
             )}
@@ -1054,11 +1075,14 @@ function NextAfterStop({
   autopilot: a,
   workspace,
   acceptsHeld,
+  draftSpec,
   open,
 }: {
   autopilot: AutopilotRecord;
   workspace: Workspace;
   acceptsHeld: boolean;
+  /** Whether "Draft the spec, I freeze it" is on now (undefined while unknown). */
+  draftSpec: boolean | undefined;
   open: (view: View, id?: string) => void;
 }) {
   const href = (
@@ -1192,7 +1216,12 @@ function NextAfterStop({
         text =
           last.child?.kind === 'specification'
             ? 'Next: the autopilot drafted and saved the spec. Read it, change it if you like, and freeze it under Build › Spec. Only you freeze a spec.'
-            : `Next: a software option stops at its spec, which stays with you: write and freeze it under Build › Spec. “${AUTOPILOT_SETTING_TEXT.draft_spec.label}” under Autopilot settings lets later autopilots draft it for you.`;
+            : `Next: a software option stops at its spec, which stays with you: write and freeze it under Build › Spec.${
+                // Review 1 of #266, L-3: the setting is suggested only while it is off.
+                draftSpec === false
+                  ? ` “${AUTOPILOT_SETTING_TEXT.draft_spec.label}” under Autopilot settings lets later autopilots draft it for you.`
+                  : ' The step’s note above says why it was not drafted.'
+              }`;
         break;
       }
       if (last?.stop_kind === 'other') {

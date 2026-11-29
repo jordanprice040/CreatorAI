@@ -420,6 +420,11 @@ type Stop = {
    * go back to the autopilot's limit (live run 2026-11-14: 32 calls were held by two refusals).
    */
   unsent?: boolean;
+  /**
+   * Review 1 of #266, N-1: with `unsent`, give the calls back even though the step names a
+   * record (a spec found already saved: the record was not made by a request).
+   */
+  release?: boolean;
 };
 /**
  * ADR-0100: a planned fallback the owner's settings allow instead of a stop. `retry` tries the
@@ -1676,7 +1681,7 @@ export class AutopilotRunner {
         case 'proposal':
           return await this.#proposal(ctx, keyed, ws, a, step, signal);
         case 'spec':
-          return await this.#spec(ctx, keyed, ws, a, step);
+          return await this.#spec(ctx, keyed, ws, a, step, signal);
       }
     } catch (e) {
       // Only a step whose start call itself threw sent nothing (L-5); anything else may have
@@ -2820,7 +2825,9 @@ export class AutopilotRunner {
    * freezing sets the checks the build is judged by, and only a person does that (invariants 3
    * and 8). A draft that cannot be asked for, fails or cannot be saved stops for a person to
    * write the spec, and the note says why. A restart repeats the same press id and command key,
-   * so it never drafts or saves twice.
+   * so it never drafts or saves twice. Review 1 of #266, M-1: Stop does not wait for the draft,
+   * and nothing is saved once the autopilot was stopped (the draft still appears beside the
+   * form under Build › Spec).
    */
   async #spec(
     ctx: CommandContext,
@@ -2828,11 +2835,14 @@ export class AutopilotRunner {
     ws: string,
     a: Autopilot,
     step: AutopilotStep,
+    signal: AbortSignal,
   ): Promise<Result> {
     const sel = carried(a.steps, 'select');
     const title = sel?.option?.title ?? 'The option';
-    const yours = (why: string): Result => ({
+    /** `unsent`: nothing was pressed, so the call set aside goes back (review 1 N-1). */
+    const yours = (why: string, unsent = false): Result => ({
       stop: {
+        ...(unsent ? { unsent: true } : {}),
         outcome: 'needs_person',
         kind: 'spec',
         note: cutText(
@@ -2851,22 +2861,29 @@ export class AutopilotRunner {
     if (plan === 'no_service' || !this.#specs)
       return yours(
         'The autopilot could not draft it: this studio has no plan connections.',
+        true,
       );
     if (plan === 'no_calls')
       return yours(
         'The autopilot could not draft it: its call limit is used up.',
+        true,
       );
     const option = sel?.option;
     if (!option || sel.child?.kind !== 'selection')
       return yours(
         'The autopilot could not draft it: the selection is missing.',
+        true,
       );
     const selectionId = sel.child.id;
     try {
       // A spec already saved for this choice (by a person, or an earlier attempt) is not drafted
-      // again; it waits to be frozen.
+      // again; it waits to be frozen. Review 1 L-1: an archived spec cannot be revised or
+      // frozen, so only an active one counts.
       const saved = (
-        await this.store.listEntities(ctx, ws, { kind: 'specification' })
+        await this.store.listEntities(ctx, ws, {
+          kind: 'specification',
+          status: 'active',
+        })
       ).find((e) => {
         const b = e.body as {
           selection_id?: string;
@@ -2877,12 +2894,17 @@ export class AutopilotRunner {
           b.alternative?.id?.toLowerCase() === option.id.toLowerCase()
         );
       });
-      if (saved)
+      if (saved) {
+        // Review 1 N-2: one a person already froze says so.
+        const frozen = (await this.store.specStatus(ctx, ws, saved.id))
+          .frozen_current;
         return this.#specSaved(
           title,
           saved.id,
           `A spec for it is already saved (“${saved.title}”), so the autopilot did not draft another.`,
+          { frozen, unsent: true },
         );
+      }
       const { routes } = await this.store.specDraftRoutes(ctx, ws, selectionId);
       // The autopilot's own plan connection and model when they qualify, else the first route.
       const own = a.config.resource_setup;
@@ -2896,8 +2918,13 @@ export class AutopilotRunner {
       if (!route)
         return yours(
           'The autopilot could not draft it: no model is qualified for drafting specs on a connection it may use (Models and connections › Qualify, “drafting specs”).',
+          true,
         );
-      const d = await this.#specs(ctx, ws, {
+      const stopped = new Promise<null>((resolve) => {
+        if (signal.aborted) resolve(null);
+        signal.addEventListener('abort', () => resolve(null), { once: true });
+      });
+      const asked = this.#specs(ctx, ws, {
         client_id: draftClientId(step.key ?? `${a.id}:${step.attempt}`, 'spec'),
         kind: 'spec',
         selection_id: selectionId,
@@ -2908,6 +2935,16 @@ export class AutopilotRunner {
         check: null,
         case_index: null,
       });
+      // The request carries on after a Stop; its reply only waits beside the form.
+      asked.catch(() => null);
+      const d = await Promise.race([asked, stopped]);
+      const gone = async () =>
+        signal.aborted ||
+        (await this.store.getAutopilot(ctx, ws, a.id)).state !== 'running';
+      if (!d || (await gone()))
+        return yours(
+          'The autopilot stopped before its spec draft came back, so it saved nothing; the draft, if it finishes, appears beside the form.',
+        );
       if (d.state === 'pending')
         return yours(
           'A draft of its spec is already on its way; it will appear beside the form under Build › Spec.',
@@ -2916,6 +2953,7 @@ export class AutopilotRunner {
       if (d.state !== 'completed' || !r)
         return yours(
           `${d.model_id}’s draft ${d.state === 'refused' ? 'was not sent' : 'failed'}${d.reason ? `: ${d.reason}` : '.'}`,
+          d.state === 'refused',
         );
       const made = await this.store.createSpec(keyed, ws, {
         selection_id: selectionId,
@@ -2930,22 +2968,31 @@ export class AutopilotRunner {
       return this.#specSaved(
         title,
         made.spec.id,
-        `${d.model_id} drafted the spec “${r.title}” and the autopilot saved it, not frozen.${problems}`,
+        `${d.model_id} on “${route.label}” drafted the spec “${r.title}” and the autopilot saved it, not frozen.${problems}`,
       );
     } catch (e) {
       return yours(`The autopilot could not draft or save it: ${said(e)}`);
     }
   }
 
-  /** ADR-0142: the stop at a saved, unfrozen spec, which only a person freezes. */
-  #specSaved(title: string, specId: string, what: string): Result {
+  /** ADR-0142: the stop at a saved spec, which only a person freezes. */
+  #specSaved(
+    title: string,
+    specId: string,
+    what: string,
+    o: { frozen?: boolean; unsent?: boolean } = {},
+  ): Result {
     return {
       stop: {
         outcome: 'needs_person',
         kind: 'spec',
         child: { kind: 'specification', id: specId },
+        // Review 1 N-1: a spec found already saved sent nothing; its call goes back.
+        ...(o.unsent ? { unsent: true, release: true } : {}),
         note: cutText(
-          `“${title}” was selected for a bounded build. ${what} Read it, change it if you like, and freeze it under Build › Spec: only you freeze a spec, because it sets the checks the build is judged by.`,
+          o.frozen
+            ? `“${title}” was selected for a bounded build. ${what} It is already frozen; build it under Build.`
+            : `“${title}” was selected for a bounded build. ${what} Read it, change it if you like, and freeze it under Build › Spec: only you freeze a spec, because it sets the checks the build is judged by.`,
           1200,
         ),
         final:
@@ -3174,7 +3221,8 @@ export class AutopilotRunner {
       if (i !== a.steps.length - 1 || s.state !== 'running') return s;
       const child = stop.child ?? s.child;
       // A refused step sent nothing: give back what it set aside.
-      const release = stop.unsent && child == null ? s.calls : 0;
+      const release =
+        stop.unsent && (child == null || stop.release) ? s.calls : 0;
       reserved -= release;
       return {
         ...s,

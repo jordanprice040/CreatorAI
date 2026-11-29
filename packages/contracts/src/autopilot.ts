@@ -529,7 +529,7 @@ export function autopilotSummary(c: AutopilotConfig): string[] {
     ...path,
     'It records a choice only when one option ranks first on suitability with no tie, every option that could be chosen is fully scored, the ranking holds when any criterion is removed or doubled, and nothing blocks that choice. The others are deferred with that reason. Its choice is recorded as the autopilot’s, not yours.',
     'If an option’s ethics gate was cleared only on the model’s word, it stops and asks you before choosing it. If you choose under Decide while it waits, Continue goes on with your choice.',
-    'For a non-code option it saves a proposal drafted from the records. A software option first needs your humility review to be chosen, and freezing its spec stays with you, so it stops there. With “Draft the spec, I freeze it” on (Autopilot settings), it drafts and saves the spec first, so freezing it is all that is left.',
+    'For a non-code option it saves a proposal drafted from the records. A software option first needs your humility review to be chosen, and freezing its spec stays with you, so it stops there. With “Draft the spec, I freeze it” on (Autopilot settings) and a model qualified for drafting specs, it drafts and saves the spec first, so freezing it is all that is left.',
     `Limits: at most ${c.limits.max_calls} model calls in all, each step setting aside its maximum first; it stops at ${until.slice(0, 10)} ${until.slice(11, 16)} UTC. The run's routine approvals, budgets, spending limits and connection caps still apply.`,
     ...(c.resume_after_limit
       ? [
@@ -802,7 +802,7 @@ const NEXT: Record<AutopilotStopKind, Omit<AutopilotNext, 'setting'>[]> = {
       kind: 'spec',
       label: 'Write the spec',
       detail:
-        'Build › Spec: writing and freezing it stays with you. “Draft the spec, I freeze it” (Autopilot settings) lets later autopilots draft it for you.',
+        'Build › Spec: writing and freezing it stays with you. The step’s note says why it was not drafted.',
     },
   ],
   // Audit phase B (November 28): an "other" stop offered no next step at all.
@@ -862,8 +862,20 @@ export function autopilotNextSteps(
         ),
       setting,
     });
+  // Review 1 of #266, L-3: the drafting setting is suggested only when it is off now.
+  const manual: readonly Omit<AutopilotNext, 'setting'>[] =
+    kind === 'spec' && settings && !settings.draft_spec
+      ? [
+          {
+            kind: 'spec',
+            label: 'Write the spec',
+            detail:
+              'Build › Spec: writing and freezing it stays with you. “Draft the spec, I freeze it” (Autopilot settings) lets later autopilots draft it for you.',
+          },
+        ]
+      : NEXT[kind];
   out.push(
-    ...NEXT[kind].filter(
+    ...manual.filter(
       (n) => can.ok || (n.kind !== 'continue' && n.kind !== 'add_requests'),
     ),
   );
