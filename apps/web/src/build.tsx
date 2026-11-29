@@ -2044,13 +2044,17 @@ function OwnClickHint({
   decisionId: string;
   open: () => void;
 }) {
-  const d = useLoad(
+  const loaded = useLoad(
     () =>
       api(DecisionSchema, `workspaces/${workspace}/decisions/${decisionId}`),
     [workspace, decisionId],
-  ).data;
+  );
+  const d = loaded.data;
+  // A hint, not a control: while the last read failed (stale), the decision may already be
+  // answered, so the hint is left out rather than shown with a refresh error.
   if (
     !d ||
+    loaded.stale ||
     d.status !== 'pending' ||
     d.kind !== 'authorization' ||
     d.binding?.action_type !== 'product.commit_build'
