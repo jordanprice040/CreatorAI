@@ -12,6 +12,7 @@ import {
 } from '@creator/contracts';
 import { ApiError, api, message } from './oversight.js';
 import { QualifyBuilding } from './qualify-building.js';
+import { clearQualifyTarget, useQualifyTarget } from './qualify-target.js';
 import { STALE_NOTE } from './owner-actions.js';
 import { usePageActive } from './page-drafts.js';
 import { QualificationResults } from './qualification-results.js';
@@ -127,6 +128,18 @@ const SIGN_IN_TEXT: Record<PlanConnection['sign_in']['state'], string> = {
   signed_out: 'Signed out',
 };
 
+/**
+ * Requests left under today's daily cap, as admission counts it (`dailyCap` in the domain
+ * package: the configured cap plus unexpired extra requests, less the last 24 hours).
+ */
+const requestsLeftToday = (
+  c: { settings: { caps: { shared: { max_model_requests_per_day: number } } } },
+  u: { extra_requests: number; last_24h_requests: number },
+) =>
+  c.settings.caps.shared.max_model_requests_per_day +
+  u.extra_requests -
+  u.last_24h_requests;
+
 export function Models({
   workspace,
   session,
@@ -206,6 +219,20 @@ export function Models({
       await load(rows[0].id);
     }
   }
+  // ADR-0141: a build's "Qualify for larger builds" opens its connection here; Qualify building
+  // then picks the model and benchmark and shows the confirmation.
+  const qualifyTarget = useQualifyTarget();
+  useEffect(() => {
+    if (!active || !session || !qualifyTarget) return;
+    if (qualifyTarget.connection_id === selected) return;
+    if (!list.some((r) => r.id === qualifyTarget.connection_id)) {
+      // Review 1 N-5: a connection this workspace no longer lists is never opened later.
+      if (list.length) clearQualifyTarget(qualifyTarget);
+      return;
+    }
+    setSelected(qualifyTarget.connection_id);
+    load(qualifyTarget.connection_id).catch((e) => setError(message(e)));
+  }, [qualifyTarget, active, session?.actor_id, list]);
   // Read when first shown and again on each return (audit L-10). A return keeps the open
   // connection and what is on screen; only a new workspace or person starts over.
   const loadedFor = useRef('');
@@ -1087,11 +1114,7 @@ export function Models({
                 .map((a) => a.model_id)}
               qualifications={detail.qualifications}
               queue={detail.qualification_queue ?? null}
-              requestsLeft={
-                c.settings.caps.shared.max_model_requests_per_day +
-                detail.usage.extra_requests -
-                detail.usage.last_24h_requests
-              }
+              requestsLeft={requestsLeftToday(c, detail.usage)}
               busy={busy || !session}
               preferred={
                 choice?.connection_id === c.id ? choice.model_id : null
@@ -1115,6 +1138,7 @@ export function Models({
               preferred={
                 choice?.connection_id === c.id ? choice.model_id : null
               }
+              requestsLeft={requestsLeftToday(c, detail.usage)}
               act={act}
             />
           )}

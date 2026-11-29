@@ -4573,3 +4573,19 @@ details.section-fold .section-fold-state {
   margin: 4px 0;
   padding-left: 18px;
 }
+
+/* ADR-0141: Qualify building, one row per build size. */
+.build-sizes {
+  list-style: none;
+  padding: 0;
+  margin: 0.5rem 0;
+}
+.build-sizes .build-size {
+  padding: 0.5rem 0.75rem;
+  margin-bottom: 0.4rem;
+  border-left: 3px solid var(--warn-border);
+}
+.build-sizes .size-qualified,
+.build-sizes .size-ready {
+  border-left-color: var(--ok-border);
+}
