@@ -40,6 +40,24 @@ const RECIPE_WAIT_MS = 15_000;
 
 const nullableIso = (v: unknown) => (v == null ? null : iso(v));
 
+/**
+ * ADR-0141: a benchmark queued after a build qualification, bound when the owner started the
+ * series: what Start would otherwise read from the frozen files and the current prompts.
+ */
+export interface QueuedRecipe {
+  benchmark_id: string;
+  recipe: RecipeQualificationRecord['recipe'];
+  attempts_needed: number;
+  freeze_sha256: string;
+  builder_prompt_sha256: string;
+  reviewer_prompt_sha256: string;
+  min_input_chars: number;
+}
+
+export function queuedRecipes(v: unknown): QueuedRecipe[] {
+  return Array.isArray(v) ? (v as QueuedRecipe[]) : [];
+}
+
 export function toAttempt(r: Row, requests: number): RecipeAttempt {
   return {
     id: String(r.id),
@@ -82,6 +100,8 @@ export function toRecipeQualification(
     reason: r.reason == null ? null : String(r.reason),
     evidence: r.evidence == null ? null : String(r.evidence),
     attempts,
+    queued: queuedRecipes(r.queued).map((q) => q.benchmark_id),
+    queue_note: r.queue_note == null ? null : String(r.queue_note),
     executing:
       r.state === 'running' &&
       r.lease_until != null &&
@@ -170,6 +190,11 @@ export async function nextRecipeAttempt(
   ) => Promise<RecipeRoom> = async () => ({
     kind: 'ok',
   }),
+  /**
+   * ADR-0141: called in the same transaction after the qualification ends qualified with
+   * benchmarks queued after it, to start the next one.
+   */
+  qualified?: (row: Row) => Promise<void>,
 ): Promise<NextRecipeAttempt> {
   const q = await heldRow(c, id, holder);
   if (!q) return { kind: 'end' };
@@ -262,6 +287,7 @@ export async function nextRecipeAttempt(
     needed,
     `${needed} of ${needed} attempts met every pass bar.`,
   );
+  if (qualified && queuedRecipes(q.queued).length) await qualified(q);
   return { kind: 'end' };
 }
 

@@ -4187,6 +4187,21 @@ alter table selections add constraint selections_gate_override_check check (
   and (jsonb_array_length(gate_overrides) = 0 or autopilot_id is null));
 `,
   },
+  {
+    // ADR-0141: "Qualify for all build sizes". A build qualification may carry the benchmarks to
+    // run after it, each bound when the owner started the series (its frozen files' hash, its
+    // prompts and input floor). The next one starts, with Start's checks, only when this one
+    // qualifies; why it could not start is kept on the finished record.
+    version: 82,
+    name: 'recipe_qualification_queue',
+    sql: `
+alter table recipe_qualifications add column queued jsonb not null default '[]'::jsonb;
+alter table recipe_qualifications add column queue_note text;
+alter table recipe_qualifications add constraint recipe_qualifications_queue_check check (
+  jsonb_typeof(queued) = 'array' and jsonb_array_length(queued) <= 3
+  and (source = 'in_app' or jsonb_array_length(queued) = 0));
+`,
+  },
 ];
 
 export function migrationChecksum(m: Migration): string {

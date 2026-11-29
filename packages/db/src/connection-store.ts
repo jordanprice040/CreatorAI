@@ -162,10 +162,15 @@ import {
   heldAttempt,
   lockRecipeQualification,
   nextRecipeAttempt,
+  queuedRecipes,
   recipeRecords,
   type NextRecipeAttempt,
+  type QueuedRecipe,
   type RecipeRoom,
 } from './recipe-qualification-store.js';
+
+/** What the studio binds a build qualification to at Start (ADR-0105), not the caller. */
+type RecipeStartBound = Omit<QueuedRecipe, 'benchmark_id'>;
 import {
   webDiscoveryRequestGate,
   type WebDiscoveryBinding,
@@ -6846,20 +6851,9 @@ export class ConnectionStore extends AutomationStore {
     ws: string,
     connectionId: string,
     body: unknown,
-    bound: {
-      recipe: RecipeQualificationRecord['recipe'];
-      attempts_needed: number;
-      freeze_sha256: string;
-      builder_prompt_sha256: string;
-      reviewer_prompt_sha256: string;
-      /**
-       * Third review L-1: the fewest characters the benchmark's first builder request can be
-       * (the builder prompt and the frozen spec). Start refuses a connection whose per-request
-       * input cap is below it, so the cap can't refuse a request before the roles wrote anything.
-       * ADR-0114: or a larger floor the benchmark's frozen expectations set (p14-xl-v1: room for
-       * a reviewer request that carries the whole program and its diff).
-       */
-      min_input_chars: number;
+    bound: RecipeStartBound & {
+      /** ADR-0141: the benchmarks to run after this one, bound now (empty for one). */
+      queued?: QueuedRecipe[];
     },
   ): Promise<RecipeQualificationRecord> {
     const ctx = normalize(ctxIn);
@@ -6867,85 +6861,155 @@ export class ConnectionStore extends AutomationStore {
     return this.tx(async (c) => {
       await this.requireOwner(c, uuid(ws), ctx.actorId);
       await this.refuseTester(c, ctx.actorId, 'start build qualifications');
-      const conn = await this.#lock(c, uuid(ws), uuid(connectionId));
-      const problems: string[] = [];
-      for (const tc of ['patch_build', 'independent_review'] as const)
-        if (!conn.settings.allowed_task_classes.includes(tc))
-          problems.push(
-            `This connection doesn't allow ${tc === 'patch_build' ? 'the builder (patch_build)' : 'the reviewer (independent_review)'}. Allow it under Models and connections.`,
-          );
-      if (!conn.settings.allowed_data_classes.includes('synthetic'))
-        problems.push(
-          "This connection doesn't allow synthetic data, which the benchmarks use.",
-        );
-      const verified = (await this.#access(c, conn.id)).some(
-        (a) =>
-          a.model_id === req.model_id &&
-          a.path === 'responses' &&
-          a.access === 'verified',
-      );
-      if (!verified)
-        problems.push(
-          `Check model access for ${req.model_id} on this connection first.`,
-        );
-      const admitting = await this.#qualifications(c, conn.id, true);
-      for (const tc of ['patch_build', 'independent_review'] as const)
-        if (!isQualified(admitting, req.model_id, tc))
-          problems.push(
-            `${req.model_id} isn't qualified as the ${tc === 'patch_build' ? 'builder (t12-builder benchmark)' : 'reviewer (t12-reviewer benchmark)'} on this connection yet. Run that qualification first, above.`,
-          );
-      const cap = conn.settings.caps.responses.max_input_chars;
-      if (cap < bound.min_input_chars)
-        problems.push(
-          `This connection's per-request input cap (${cap} characters) is smaller than this benchmark needs (at least ${bound.min_input_chars}: its first builder request, or the floor its frozen expectations set). Raise it under Models and connections, then start again.`,
-        );
-      const room = await this.#recipeRoom(c, conn, false);
-      if (room.kind === 'stop')
-        problems.push(
-          room.reason.charAt(0).toUpperCase() + room.reason.slice(1),
-        );
-      const running = await c.query(
-        "select 1 from recipe_qualifications where connection_id = $1 and state = 'running'",
-        [conn.id],
-      );
-      if (running.rows[0])
-        problems.push(
-          'A build qualification is already running on this connection; wait for it or stop it.',
-        );
-      if (problems.length)
-        throw new ContractError(
-          'INVALID_TRANSITION',
-          "This build qualification can't start yet.",
-          problems,
-        );
-      const id = randomUUID();
-      await c.query(
-        `insert into recipe_qualifications (id, workspace_id, connection_id, recipe, benchmark_id,
-           model_id, builder_prompt_sha256, reviewer_prompt_sha256, freeze_sha256, source, fixture,
-           state, attempts_needed, created_by, max_input_chars, min_input_chars)
-         values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'in_app',$10,'running',$11,$12,$13,$14)`,
-        [
-          id,
-          uuid(ws),
-          conn.id,
-          bound.recipe,
-          req.benchmark_id,
-          req.model_id,
-          bound.builder_prompt_sha256,
-          bound.reviewer_prompt_sha256,
-          bound.freeze_sha256,
-          conn.fixture,
-          bound.attempts_needed,
-          ctx.actorId,
-          cap,
-          bound.min_input_chars,
-        ],
+      const id = await this.#startRecipe(
+        c,
+        uuid(ws),
+        uuid(connectionId),
+        ctx.actorId,
+        { benchmark_id: req.benchmark_id, model_id: req.model_id },
+        bound,
+        bound.queued ?? [],
       );
       const rows = (
         await c.query('select * from recipe_qualifications where id = $1', [id])
       ).rows as Row[];
       return (await recipeRecords(c, rows))[0]!;
     });
+  }
+
+  /**
+   * Start's checks and insert, shared by the owner's Start and by the next benchmark of a series
+   * starting after the one before it qualified (ADR-0141): the connection allows both build
+   * roles and synthetic data, the model is verified and qualified for both roles, the input cap
+   * fits, the connection has room, and nothing else runs on it. Throws a ContractError with every
+   * problem; returns the new record's id.
+   */
+  async #startRecipe(
+    c: PoolClient,
+    ws: string,
+    connectionId: string,
+    actorId: string,
+    req: { benchmark_id: string; model_id: string },
+    bound: RecipeStartBound,
+    queued: QueuedRecipe[],
+  ): Promise<string> {
+    const conn = await this.#lock(c, ws, connectionId);
+    const problems: string[] = [];
+    for (const tc of ['patch_build', 'independent_review'] as const)
+      if (!conn.settings.allowed_task_classes.includes(tc))
+        problems.push(
+          `This connection doesn't allow ${tc === 'patch_build' ? 'the builder (patch_build)' : 'the reviewer (independent_review)'}. Allow it under Models and connections.`,
+        );
+    if (!conn.settings.allowed_data_classes.includes('synthetic'))
+      problems.push(
+        "This connection doesn't allow synthetic data, which the benchmarks use.",
+      );
+    const verified = (await this.#access(c, conn.id)).some(
+      (a) =>
+        a.model_id === req.model_id &&
+        a.path === 'responses' &&
+        a.access === 'verified',
+    );
+    if (!verified)
+      problems.push(
+        `Check model access for ${req.model_id} on this connection first.`,
+      );
+    const admitting = await this.#qualifications(c, conn.id, true);
+    for (const tc of ['patch_build', 'independent_review'] as const)
+      if (!isQualified(admitting, req.model_id, tc))
+        problems.push(
+          `${req.model_id} isn't qualified as the ${tc === 'patch_build' ? 'builder (t12-builder benchmark)' : 'reviewer (t12-reviewer benchmark)'} on this connection yet. Run that qualification first, above.`,
+        );
+    const cap = conn.settings.caps.responses.max_input_chars;
+    if (cap < bound.min_input_chars)
+      problems.push(
+        `This connection's per-request input cap (${cap} characters) is smaller than this benchmark needs (at least ${bound.min_input_chars}: its first builder request, or the floor its frozen expectations set). Raise it under Models and connections, then start again.`,
+      );
+    const room = await this.#recipeRoom(c, conn, false);
+    if (room.kind === 'stop')
+      problems.push(room.reason.charAt(0).toUpperCase() + room.reason.slice(1));
+    const running = await c.query(
+      "select 1 from recipe_qualifications where connection_id = $1 and state = 'running'",
+      [conn.id],
+    );
+    if (running.rows[0])
+      problems.push(
+        'A build qualification is already running on this connection; wait for it or stop it.',
+      );
+    if (problems.length)
+      throw new ContractError(
+        'INVALID_TRANSITION',
+        "This build qualification can't start yet.",
+        problems,
+      );
+    const id = randomUUID();
+    await c.query(
+      `insert into recipe_qualifications (id, workspace_id, connection_id, recipe, benchmark_id,
+         model_id, builder_prompt_sha256, reviewer_prompt_sha256, freeze_sha256, source, fixture,
+         state, attempts_needed, created_by, max_input_chars, min_input_chars, queued)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'in_app',$10,'running',$11,$12,$13,$14,$15)`,
+      [
+        id,
+        ws,
+        conn.id,
+        bound.recipe,
+        req.benchmark_id,
+        req.model_id,
+        bound.builder_prompt_sha256,
+        bound.reviewer_prompt_sha256,
+        bound.freeze_sha256,
+        conn.fixture,
+        bound.attempts_needed,
+        actorId,
+        cap,
+        bound.min_input_chars,
+        JSON.stringify(queued),
+      ],
+    );
+    return id;
+  }
+
+  /**
+   * ADR-0141: after a build qualification qualified with benchmarks queued after it, the next
+   * one starts with Start's checks, as the owner who started the series, carrying the rest. A
+   * refusal starts nothing and is kept on the finished record (with the benchmarks that did not
+   * run), so the page says why the series stopped.
+   */
+  async #startQueuedRecipe(c: PoolClient, q: Row) {
+    const [next, ...rest] = queuedRecipes(q.queued);
+    if (!next) return;
+    await c.query('savepoint recipe_queue_start');
+    try {
+      await this.requireOwner(c, String(q.workspace_id), String(q.created_by));
+      await this.refuseTester(
+        c,
+        String(q.created_by),
+        'start build qualifications',
+      );
+      await this.#startRecipe(
+        c,
+        String(q.workspace_id),
+        String(q.connection_id),
+        String(q.created_by),
+        { benchmark_id: next.benchmark_id, model_id: String(q.model_id) },
+        next,
+        rest,
+      );
+      await c.query('release savepoint recipe_queue_start');
+    } catch (e) {
+      if (!(e instanceof ContractError)) throw e;
+      await c.query('rollback to savepoint recipe_queue_start');
+      await c.query(
+        'update recipe_qualifications set queue_note = $2, version = version + 1 where id = $1',
+        [
+          q.id,
+          `${next.benchmark_id} did not start: ${[e.message, ...e.details].join(' ')}`.slice(
+            0,
+            4000,
+          ),
+        ],
+      );
+    }
   }
 
   /** The owner stops a running build qualification; a running attempt ends without a verdict. */
@@ -7080,6 +7144,7 @@ export class ConnectionStore extends AutomationStore {
             };
           return this.#recipeRoom(c, conn);
         },
+        (q) => this.#startQueuedRecipe(c, q),
       ),
     );
   }

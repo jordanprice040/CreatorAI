@@ -12,6 +12,7 @@ import {
 } from '@creator/contracts';
 import { ApiError, api, message } from './oversight.js';
 import { QualifyBuilding } from './qualify-building.js';
+import { useQualifyTarget } from './qualify-target.js';
 import { STALE_NOTE } from './owner-actions.js';
 import { usePageActive } from './page-drafts.js';
 import { QualificationResults } from './qualification-results.js';
@@ -206,6 +207,16 @@ export function Models({
       await load(rows[0].id);
     }
   }
+  // ADR-0141: a build's "Qualify for larger builds" opens its connection here; Qualify building
+  // then picks the model and benchmark and shows the confirmation.
+  const qualifyTarget = useQualifyTarget();
+  useEffect(() => {
+    if (!active || !session || !qualifyTarget) return;
+    if (qualifyTarget.connection_id === selected) return;
+    if (!list.some((r) => r.id === qualifyTarget.connection_id)) return;
+    setSelected(qualifyTarget.connection_id);
+    load(qualifyTarget.connection_id).catch((e) => setError(message(e)));
+  }, [qualifyTarget, active, session?.actor_id, list]);
   // Read when first shown and again on each return (audit L-10). A return keeps the open
   // connection and what is on screen; only a new workspace or person starts over.
   const loadedFor = useRef('');
@@ -1114,6 +1125,11 @@ export function Models({
               busy={busy || !session}
               preferred={
                 choice?.connection_id === c.id ? choice.model_id : null
+              }
+              requestsLeft={
+                c.settings.caps.shared.max_model_requests_per_day +
+                detail.usage.extra_requests -
+                detail.usage.last_24h_requests
               }
               act={act}
             />

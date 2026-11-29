@@ -1,0 +1,41 @@
+{
+  "when": "2026-11-29T00:55:53.578Z",
+  "mode": "fixture",
+  "stand_ins": [
+    "loopback ChatGPT plan",
+    "test-double executor (not isolation evidence)"
+  ],
+  "steps": [
+    {
+      "name": "sign in and open Qualify building on Models",
+      "ok": true,
+      "detail": null
+    },
+    {
+      "name": "before the roles qualify: every size says where it stands, and the all-button says what blocks it",
+      "ok": true,
+      "detail": "axe: 0 violations"
+    },
+    {
+      "name": "with both roles qualified, \"Qualify for all build sizes\" states the most it can use before anything is sent",
+      "ok": true,
+      "detail": "Qualify for all build sizes (up to 60 plan requests); axe: 0 violations"
+    },
+    {
+      "name": "Start runs larger Python, then web, each to qualified, with no second press",
+      "ok": true,
+      "detail": "12 plan requests; axe: 0 violations"
+    },
+    {
+      "name": "More benchmarks holds older versions, stress tests and the thesis tasks, each saying what it is for",
+      "ok": true,
+      "detail": "axe: 0 violations"
+    },
+    {
+      "name": "phone width: no horizontal page scroll",
+      "ok": true,
+      "detail": "axe: 0 violations"
+    }
+  ],
+  "problems": []
+}

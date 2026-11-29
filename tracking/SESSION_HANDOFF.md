@@ -69,6 +69,10 @@ rerun, N3 check 13 with `cargo test`, F11 slice 2); then the owner's choice betw
 build phase 2 (B5 PyPI packages first). Do not automatically install, publish, run a live provider or advance the
 pilot or thesis. Accepted owner decisions and existing scoped grants remain authoritative.
 
+## November 29 handoff — Qualify building by build size (ADR-0141, migration 82)
+
+What changed is in ADR-0141. To lift the larger-Python trial label on Jordan's ChatGPT connection, open Models › ChatGPT plan › Qualify building (or press "Qualify for larger builds" on the Build warning) and press Qualify on the "Larger Python programs" row, or "Qualify for all build sizes"; it sends live plan requests ($0, counted against the daily cap), so a thread running it for Jordan needs his typed OK. Open follow-ups: the Gallery's unqualified-trial limitation does not link to Qualify building yet; a series keeps the frozen-file and prompt hashes from its start, so an app update mid-series can void or discount the later sizes (shown on the page).
+
 ## November 28 handoff — Hands-off self-sufficiency from the friction audit (ADR-0139, no migration)
 
 Audit phases A and B ran in the cloud (throwaway database, fixture provider, $0; scripts and screenshots in `tracking/evidence/autopilot-friction/`, findings in the plan doc). Fixed: Hands-off goes on with an already-recorded problem instead of stopping at thin evidence, the fixed tie order ends with the option that builds least and then the title, stop cards name the stop kind with the right button, and Automate the rest defaults to a new run. Still open: telling the web search model its search limit plus a "Searches per web search" field (own PR; requalification needs Jordan's typed OK), and phase C (a live run, needs his OK).
