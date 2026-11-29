@@ -90,7 +90,7 @@ grants remain authoritative.
 
 ## November 29 update — Start build honors the approval the page showed (Codex review U03; ADR-0143 amended, no migration)
 
-Start build now sends the own-click settings version the Build page showed (`own_click_version`), and only when the page said pressing it is the approval; the server refuses any version but the current one, so a failed settings read or a change saved in another tab stops the build for approval instead of approving it. Checks: typecheck, format and `pnpm test:db` (see the PR); the ADR-0143 store test covers both cases and fails when the version check is removed. Not done: Codex's medium findings (desktop config staging, Linux CI `CREATOR_PG_BIN`) and its agent-rules items.
+Start build now sends the own-click settings version the Build page showed (`own_click_version`), and only when the page said pressing it is the approval; the server refuses any version but the current one, so a failed settings read or a change saved in another tab stops the build for approval instead of approving it. Checks: typecheck, format and `pnpm test:db` (see the PR); the ADR-0143 store test covers both cases and fails when the version check is removed. Review of #273 fixes: an API test sends real Start build requests (an old `own_click: true` body is refused with a plain "reload the page" message and records nothing; a stale version stops; the shown version approves and the build verifies), overlapping settings reads keep the one started last, and the ADR wording is updated. Not done: Codex's medium findings (desktop config staging, Linux CI `CREATOR_PG_BIN`) and its agent-rules items.
 
 ## November 29 update — Approve with my own click (ADR-0143, migration 84)
 

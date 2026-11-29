@@ -566,6 +566,13 @@ export class StudioBuilds {
     productId: string,
     raw: unknown,
   ): Promise<BuildStarted> {
+    // Review N-2 of #273: a page opened before the update still sends `own_click: true`.
+    // Say plainly to reload it instead of a raw contract error; nothing is recorded.
+    if (raw && typeof raw === 'object' && 'own_click' in raw)
+      throw new ContractError(
+        'VERSION_CONFLICT',
+        'This page is from before the studio was updated. Reload the page, then press Start build again.',
+      );
     const req = parse(StartBuildBody, raw);
     const p = await this.product(ctx, ws, productId);
     if (this.building.has(p.id))
