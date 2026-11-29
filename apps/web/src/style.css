@@ -4594,6 +4594,13 @@ details.section-fold .section-fold-state {
   margin: 0.4rem 0;
   padding-left: 18px;
 }
+/* Review 1 N-2: no gap before the details toggle. */
+.run-summary p {
+  margin: 0.3rem 0;
+}
+.run-summary details {
+  margin-top: 0.3rem;
+}
 .run-summary .run-ok::marker {
   color: var(--ok-border);
 }

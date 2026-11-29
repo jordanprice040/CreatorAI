@@ -311,8 +311,8 @@ const STOP_CAUSES: readonly [RegExp, string, string][] = [
   ],
   [
     /per-request input cap/,
-    'the connection’s per-request input cap is too small for this benchmark',
-    `Raise the input cap under Models and connections, ${AGAIN}`,
+    'the connection’s per-request input cap is smaller than this benchmark needs, or changed during the run',
+    `Set the input cap under Models and connections, ${AGAIN}`,
   ],
   [
     /The studio stopped during this attempt/,
@@ -339,7 +339,7 @@ export function plainStop(
   if (state === 'not_qualified')
     return {
       cause:
-        'a build did not pass the frozen checks, which counts against the model',
+        'a build did not meet the pass bars, which counts against the model',
       aboutModel: true,
       next: 'Nothing to fix: this is a result about the model. Its builds of this size stay unqualified trials; qualifying again spends plan requests and may end the same way.',
     };
@@ -364,8 +364,19 @@ function outcomeWords(r: RecipeQualificationRecord): string {
 }
 
 /** A benchmark's name on this page: its build size when it has one. */
-const sizeLabel = (benchmark: string) =>
-  BUILD_SIZES.find((s) => s.benchmark === benchmark)?.label ?? benchmark;
+const sizeLabel = (benchmark: string) => {
+  const recipe = liftingRecipe(benchmark);
+  return (
+    BUILD_SIZES.find((s) => s.benchmark && s.recipe === recipe)?.label ??
+    benchmark
+  );
+};
+
+/** The recipe whose build label a benchmark can lift (ADR-0112), or null for any other. */
+const liftingRecipe = (benchmark: string) =>
+  (Object.entries(RECIPE_BENCHMARKS).find(([, ids]) =>
+    ids?.includes(benchmark),
+  )?.[0] ?? null) as BuildSize['recipe'] | null;
 
 export interface RunSummary {
   title: string;
@@ -385,10 +396,15 @@ export interface RunSummary {
 export function lastRunSummary(
   records: readonly RecipeQualificationRecord[],
   model: string,
-  fixture: boolean,
+  prompts: RolePrompts | null,
 ): RunSummary | null {
+  // Review 1 M-1: only build-size runs, the ones the size rows below are judged by; a stress
+  // test or a thesis task lifts no label and has its own record under "Past build qualifications".
   const mine = records.filter(
-    (r) => r.model_id === model && r.source === 'in_app',
+    (r) =>
+      r.model_id === model &&
+      r.source === 'in_app' &&
+      liftingRecipe(r.benchmark_id) === r.recipe,
   );
   if (mine.some((r) => r.state === 'running')) return null;
   const latest = mine
@@ -416,12 +432,29 @@ export function lastRunSummary(
   const end = chain.at(-1)!;
   const lines: RunSummary['lines'] = [];
   const raw: string[] = [];
+  // Review 1 L-1: a pass counts the way the size rows count it (sizeStatus).
+  let older = false;
+  let fixturePass = false;
   for (const r of chain) {
     const label = sizeLabel(r.benchmark_id);
     const builds = `${r.passed} of ${r.attempts_needed} builds passed`;
-    if (r.state === 'qualified')
-      lines.push({ label, ok: true, text: `qualified (${builds}).` });
-    else {
+    if (r.state === 'qualified') {
+      if (prompts && !onCurrentPrompts(r, prompts)) {
+        older = true;
+        lines.push({
+          label,
+          ok: false,
+          text: `passed with older role prompts, so it no longer counts (${builds}).`,
+        });
+      } else if (r.fixture) {
+        fixturePass = true;
+        lines.push({
+          label,
+          ok: true,
+          text: `passed on this fixture connection, which says nothing about a real model, so its builds stay unqualified trials (${builds}).`,
+        });
+      } else lines.push({ label, ok: true, text: `qualified (${builds}).` });
+    } else {
       const p = plainStop(r.state, r.reason);
       lines.push({
         label,
@@ -435,9 +468,13 @@ export function lastRunSummary(
     }
   }
   let next =
-    end.state === 'qualified'
-      ? `Nothing to do: ${chain.length > 1 ? 'every size it ran' : 'this size'} is qualified.`
-      : plainStop(end.state, end.reason).next;
+    end.state !== 'qualified'
+      ? plainStop(end.state, end.reason).next
+      : older
+        ? 'Press Qualify again to lift the label with today’s role prompts.'
+        : fixturePass
+          ? 'Nothing more to do here: a pass on a fixture connection never lifts the label. Qualify on a real connection for that.'
+          : `Nothing to do: ${chain.length > 1 ? 'every size it ran' : 'this size'} is qualified.`;
   const [notStarted, ...rest] = end.queued;
   if (notStarted) {
     if (end.state === 'qualified') {
@@ -473,7 +510,7 @@ export function lastRunSummary(
     requests:
       used === 0
         ? 'No plan requests were used.'
-        : fixture
+        : root.fixture
           ? `It used ${used} plan request${plural} on this fixture connection.`
           : `It used ${used} plan request${plural} ($0 on the plan; they count against this connection’s daily cap).`,
     next,

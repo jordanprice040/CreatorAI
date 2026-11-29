@@ -55,7 +55,7 @@ const m = (await loadWeb('build-qualification.ts')) as {
   lastRunSummary: (
     records: readonly RecipeQualificationRecord[],
     model: string,
-    fixture: boolean,
+    prompts: RecipeBenchmarkOffers['role_prompts'] | null,
   ) => {
     title: string;
     lines: { label: string; ok: boolean; text: string }[];
@@ -74,6 +74,10 @@ const m = (await loadWeb('build-qualification.ts')) as {
     requestsLeft: number | null,
   ) => string[];
   benchmarkUse: (o: Offer) => string;
+  plainStop: (
+    state: RecipeQualificationRecord['state'],
+    reason: string | null,
+  ) => { cause: string; aboutModel: boolean; next: string };
 };
 type Size = {
   key: string;
@@ -361,7 +365,7 @@ test('ADR-0141: each build size says where it stands, by the rule the build labe
         }),
       ],
     }).text,
-    /last try \(p15-small-signup-v5, .*\) did not qualify, because a build did not pass the frozen checks/,
+    /last try \(p15-small-signup-v5, .*\) did not qualify, because a build did not meet the pass bars/,
   );
   assert.equal(
     st(web, { records: [record({ state: 'running', passed: 1 })] }).state,
@@ -495,7 +499,7 @@ test('ADR-0141: the last series says which sizes passed, which stopped and why, 
     model_id: 'other',
     created_at: '2026-11-29T06:00:00.000Z',
   });
-  const s = m.lastRunSummary([web, older, other, larger], 'm', false)!;
+  const s = m.lastRunSummary([web, older, other, larger], 'm', prompts)!;
   assert.match(
     s.title,
     /Qualify for all build sizes.*started 2026-11-29 04:00 UTC/,
@@ -520,10 +524,10 @@ test('ADR-0141: the last series says which sizes passed, which stopped and why, 
   assert.deepEqual(s.raw, [`p15-small-signup-v5: ${BROWSER_STOP}`]);
   // Nothing is summarised while a qualification runs; the running row says where it stands.
   assert.equal(
-    m.lastRunSummary([larger, { ...web, state: 'running' }], 'm', false),
+    m.lastRunSummary([larger, { ...web, state: 'running' }], 'm', prompts),
     null,
   );
-  assert.equal(m.lastRunSummary([], 'm', false), null);
+  assert.equal(m.lastRunSummary([], 'm', prompts), null);
 });
 
 test('ADR-0141: a series that failed on the model, or whose next size could not start, says so', () => {
@@ -535,10 +539,10 @@ test('ADR-0141: a series that failed on the model, or whose next size could not 
     reason: 'Attempt 2 failed: The build did not verify: repair limit.',
     queued: ['p15-small-signup-v5'],
   });
-  const f = m.lastRunSummary([failed], 'm', true)!;
+  const f = m.lastRunSummary([failed], 'm', prompts)!;
   assert.match(
     f.lines[0]!.text,
-    /did not qualify, because a build did not pass the frozen checks, which counts against the model \(1 of 3/,
+    /did not qualify, because a build did not meet the pass bars, which counts against the model \(1 of 3/,
   );
   assert.deepEqual(f.lines[1], {
     label: 'Web pages',
@@ -556,11 +560,12 @@ test('ADR-0141: a series that failed on the model, or whose next size could not 
         benchmark_id: 'p14-larger-ledgercheck-v6',
         queued: ['p15-small-signup-v5'],
         queue_note: note,
+        fixture: true,
         attempts: [attempt(1)],
       }),
     ],
     'm',
-    true,
+    prompts,
   )!;
   assert.equal(
     capped.lines[1]!.text,
@@ -570,7 +575,201 @@ test('ADR-0141: a series that failed on the model, or whose next size could not 
   assert.match(capped.requests, /1 plan request on this fixture connection/);
   assert.deepEqual(capped.raw, [note]);
   // One size qualified on its own: nothing left to do.
-  const one = m.lastRunSummary([record()], 'm', false)!;
+  const one = m.lastRunSummary([record()], 'm', prompts)!;
   assert.match(one.title, /^Last qualification run/);
   assert.match(one.next, /Nothing to do: this size is qualified/);
+});
+
+// Review 1 L-2: every stop cause, in the studio's own words (connection-store.ts #recipeRoom,
+// recipe-qualification-store.ts, build.ts, bridge.py), alone and wrapped by a twice-stopped
+// attempt, so the order of the causes is checked too.
+const twice = (inner: string) =>
+  `Attempt 2 stopped twice before a verdict (the frozen rules allow one replacement): Stopped before a verdict (infrastructure): ${inner}`;
+const STOPS: [string, RegExp, RegExp][] = [
+  [BROWSER_STOP, /browser .* not set up in WSL/, /install_browser\.py/],
+  [
+    twice(
+      'Error: The worker did not finish check A2 (blocked: Missing isolation capability: bwrap)',
+    ),
+    /tool the studio’s worker needs is not installed/,
+    /LOCAL_DEVELOPMENT\.md/,
+  ],
+  [
+    twice('Error: The worker did not finish check A1 (timeout)'),
+    /worker could not run the checks/,
+    /worker runs in WSL/,
+  ],
+  [
+    'The worker could not finish the package re-check (infrastructure); no verdict.',
+    /worker could not run the checks/,
+    /worker runs in WSL/,
+  ],
+  [
+    'Stopped by the owner before a verdict.',
+    /you pressed Stop/,
+    /when you want/,
+  ],
+  ['Stopped by the owner.', /you pressed Stop/, /when you want/],
+  [
+    "Stopped before attempt 3, which was not started: the connection's daily request cap leaves room for 1 more request, and a build needs at least 2. Start it again when the cap has room.",
+    /daily request cap ran out/,
+    /when the cap has room/,
+  ],
+  [
+    'Stopped before attempt 2, which was not started: an earlier plan request on this connection has an unknown outcome; settle it, then start the qualification again.',
+    /unknown outcome/,
+    /Settle that request/,
+  ],
+  [
+    'Stopped before attempt 2, which was not started: a plan request on this connection has been running past its time limit (the studio may have stopped during it); settle it, then start the qualification again.',
+    /unknown outcome/,
+    /Settle that request/,
+  ],
+  [
+    "Stopped before attempt 2, which was not started: the connection's per-request input cap was lowered from 60000 to 20000 characters since the start. Start the qualification again with the cap you want it to run under (at least 40000 characters for this benchmark).",
+    /input cap is smaller .* or changed during the run/,
+    /Set the input cap/,
+  ],
+  [
+    twice(
+      'The studio stopped during this attempt, before a verdict; nothing was re-sent.',
+    ),
+    /studio closed while it was building/,
+    /Press Qualify again/,
+  ],
+  [
+    twice(
+      'Error: Plan roles are not ready: m is not qualified as the builder.',
+    ),
+    /builder or reviewer was not ready/,
+    /qualifications above/,
+  ],
+  [
+    twice('Error: Role stopped: failed auth_required'),
+    /got no answer \(a sign-in, usage limit or outage\)/,
+    /Check the connection/,
+  ],
+  [
+    twice(
+      'Error: Plan request refused (signed_out): the plan sign-in expired.',
+    ),
+    /got no answer/,
+    /Check the connection/,
+  ],
+  [
+    "Stopped before attempt 1, which was not started: the connection can't take requests now: the plan sign-in expired. Start the qualification again once that is resolved.",
+    /got no answer/,
+    /Check the connection/,
+  ],
+  [
+    'Something new the page has not heard of.',
+    /something outside the model stopped it/,
+    /Read the details, fix what they name/,
+  ],
+];
+
+test('review 1 L-2: each studio stop reason gets its plain cause and next step, and says nothing about the model', () => {
+  for (const [reason, cause, next] of STOPS) {
+    const p = m.plainStop('stopped', reason);
+    assert.match(p.cause, cause, reason);
+    assert.match(p.next, next, reason);
+    assert.equal(p.aboutModel, false, reason);
+  }
+  assert.equal(
+    m.plainStop('not_qualified', 'Attempt 1 failed: x').aboutModel,
+    true,
+  );
+  assert.match(
+    m.plainStop('stopped', null).cause,
+    /something outside the model/,
+  );
+});
+
+test('review 1 M-1: a stress test or thesis task is not summarised as a build size', () => {
+  const size = record({
+    recipe: 'python-build/1',
+    benchmark_id: 'p14-larger-ledgercheck-v6',
+    state: 'stopped',
+    passed: 0,
+    reason: 'Stopped by the owner.',
+    created_at: '2026-11-28T00:00:00.000Z',
+  });
+  const later = [
+    record({
+      recipe: 'python-build/1',
+      benchmark_id: 'p14-xl-v1',
+      created_at: '2026-11-29T00:00:00.000Z',
+    }),
+    record({
+      recipe: 'python-build/1',
+      benchmark_id: 'ai-run-loans-v1',
+      state: 'not_qualified',
+      passed: 0,
+      reason: 'Attempt 1 failed: x',
+      created_at: '2026-11-29T01:00:00.000Z',
+    }),
+  ];
+  const s = m.lastRunSummary([size, ...later], 'm', prompts)!;
+  assert.deepEqual(
+    s.lines.map((l) => l.label),
+    ['Larger Python programs'],
+  );
+  assert.match(s.lines[0]!.text, /you pressed Stop/);
+  // With only non-size runs there is nothing to summarise; the size rows say where each stands.
+  assert.equal(m.lastRunSummary(later, 'm', prompts), null);
+  // An older larger benchmark version still counts as the larger Python size.
+  assert.equal(
+    m.lastRunSummary(
+      [
+        record({
+          recipe: 'python-build/1',
+          benchmark_id: 'p14-larger-ledgercheck-v5',
+        }),
+      ],
+      'm',
+      prompts,
+    )!.lines[0]!.label,
+    'Larger Python programs',
+  );
+});
+
+test('review 1 L-1: a pass on older prompts or a fixture connection agrees with the size row', () => {
+  const old = m.lastRunSummary(
+    [record({ builder_prompt_sha256: 'e'.repeat(64) })],
+    'm',
+    prompts,
+  )!;
+  assert.equal(old.lines[0]!.ok, false);
+  assert.match(
+    old.lines[0]!.text,
+    /older role prompts, so it no longer counts/,
+  );
+  assert.match(old.next, /Qualify again/);
+  const fx = m.lastRunSummary([record({ fixture: true })], 'm', prompts)!;
+  assert.match(
+    fx.lines[0]!.text,
+    /fixture connection, .* stay unqualified trials/,
+  );
+  assert.match(fx.next, /never lifts the label/);
+  assert.doesNotMatch(fx.next, /is qualified/);
+});
+
+test('review 1 L-2: requests count every attempt of the series, replaced ones included', () => {
+  const larger = record({
+    recipe: 'python-build/1',
+    benchmark_id: 'p14-larger-ledgercheck-v6',
+    attempts: [attempt(2), attempt(1), attempt(3), attempt(2)],
+  });
+  const web = record({
+    state: 'stopped',
+    passed: 0,
+    reason: BROWSER_STOP,
+    follows: larger.id,
+    created_at: '2026-11-14T11:00:00.000Z',
+    attempts: [attempt(0), attempt(0)],
+  });
+  assert.match(
+    m.lastRunSummary([larger, web], 'm', prompts)!.requests,
+    /used 8 plan requests/,
+  );
 });

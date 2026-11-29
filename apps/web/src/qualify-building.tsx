@@ -135,7 +135,7 @@ export function QualifyBuilding({
     ]),
   );
   const plan = offers ? seriesOffers(statuses, offers.benchmarks) : [];
-  const summary = lastRunSummary(records, pick, connection.fixture);
+  const summary = lastRunSummary(records, pick, prompts);
   const rowBenchmarks = new Set(BUILD_SIZES.map((s) => s.benchmark));
   const more = (offers?.benchmarks ?? []).filter(
     (b) => !rowBenchmarks.has(b.id),
