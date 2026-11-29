@@ -42,6 +42,8 @@ export const RECIPE_BENCHMARK_IDS = [
   ...AI_RUN_TASK_IDS_LIST,
 ] as const;
 export const RecipeBenchmarkIdSchema = z.enum(RECIPE_BENCHMARK_IDS);
+/** ADR-0141: the most benchmarks one Start may queue after its own. */
+export const RECIPE_QUEUE_MAX = 3;
 export type RecipeBenchmarkId = z.infer<typeof RecipeBenchmarkIdSchema>;
 
 /** Build limits each attempt runs with; equal to the frozen expectations (a test checks). */
@@ -447,6 +449,13 @@ export const RecipeQualificationRecordSchema = z.strictObject({
   /** Where the evidence of an imported record lives (a path in the repository). */
   evidence: z.string().max(300).nullable(),
   attempts: z.array(RecipeAttemptSchema),
+  /**
+   * ADR-0141: the benchmarks still to run after this one ("Qualify for all build sizes"). The
+   * first starts by itself, with the same checks as Start, only when this one qualifies.
+   */
+  queued: z.array(RecipeBenchmarkIdSchema).max(RECIPE_QUEUE_MAX),
+  /** ADR-0141: why the next queued benchmark did not start after this one qualified. */
+  queue_note: z.string().max(4000).nullable(),
   /** True while this studio process works on it. */
   executing: z.boolean(),
   version: z.number().int().min(1),
@@ -464,6 +473,11 @@ export const RecipeQualificationListSchema = z.array(
 export const StartRecipeQualificationRequestSchema = z.strictObject({
   benchmark_id: RecipeBenchmarkIdSchema,
   model_id: z.string().trim().min(1).max(200),
+  /**
+   * ADR-0141: benchmarks to run after this one, in order, each starting by itself only when the
+   * one before it qualifies. Only benchmarks that lift a build label may be queued.
+   */
+  then: z.array(RecipeBenchmarkIdSchema).max(RECIPE_QUEUE_MAX).optional(),
 });
 /**
  * Review 1 L-3: Stop needs no version. A running qualification's version moves at every attempt,
