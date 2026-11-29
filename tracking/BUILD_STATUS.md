@@ -40,7 +40,7 @@ to, not rewritten.
 | Hands-off self-sufficiency (#260)                           | Merged November 28 (ADR-0139, no migration): Hands-off goes past recorded problems and full ties, and stop cards name the stop                                                                                                                                                                                                                                                                                                                                                                                                         |
 | Decide without the busywork (#261)                          | Merged November 28 (ADR-0138, migration 81): owner gate override in Decide (warned, recorded, never by an autopilot), validation plans, "Decide for me", and a build covered by the option's humility review                                                                                                                                                                                                                                                                                                                           |
 | Web search limit (#264)                                     | Merged November 28 (ADR-0140, no migration): the scout is told its search limit, "Searches per web search" is 1 to 10, and the benchmark is web-discovery-v3. GPT-6 Astra must qualify again on web-discovery-v3 (live plan requests, Jordan's typed OK) before web search runs                                                                                                                                                                                                                                                        |
-| Thesis (T14–T19)                                            | Scope chosen November 19: engineering thesis on executed evidence plus a small frozen AI-only run reported alone; the three-arm study is future work. Draft 2 (`docs/thesis/`) describes main `b9270db`. The AI-only run (ADR-0133) ran on November 28: 6/6 tasks, 14 plan requests, $0, 123/123 held-out checks passed (seen on screen); the evidence export and frozen analysis wait on Jordan's read-only database OK, so Section 6 is still a placeholder. **Defense December 2, submission December 7**; see `context/ROADMAP.md` |
+| Thesis (T14–T19)                                            | Scope chosen November 19: engineering thesis on executed evidence plus a small frozen AI-only run reported alone; the three-arm study is future work. Draft 3 (`docs/thesis/`) describes main `22cc904`. The AI-only run (ADR-0133) ran on November 28; its records and frozen analysis are committed (#270, `tracking/evidence/thesis-ai-run-2026-11-28/`): 6/6 completed, 14 plan requests, $0, 123/123 extended held-out cases, four recorded deviations. Draft 3 (#269) is merged; its Section 6 is written from #270 in a follow-up PR. **Defense December 2, submission December 7**; see `context/ROADMAP.md` |
 
 Owner rules (`tracking/DECISIONS.md`): the installer defaults to "Do not uninstall"; an update never restarts the PC
 by itself (if one ever needs a restart, the app asks first and offers a later option); the uninstaller has no
@@ -57,8 +57,8 @@ Open items:
   (Windows CI fixes, stacked on #259; retarget to main after #259 merges); #265 (approve with your own click,
   ADR-0143, migration 84), #266 (spec drafting, ADR-0142, no migration) and #267 (qualification UX, ADR-0141,
   migration 82).
-- **Thesis AI-only run (ADR-0133):** done November 28 (6/6 tasks). The evidence export and frozen analysis wait on
-  Jordan's read-only database OK; then draft 3 replaces the Section 6 placeholder.
+- **Thesis AI-only run (ADR-0133):** done November 28; evidence and frozen analysis committed (#270); Section 6 of
+  draft 3 is written from them.
 - **Web search requalification:** GPT-6 Astra on web-discovery-v3 (ADR-0140). Needs Jordan's typed OK.
 - **Migrations on the PC:** the dev studio and the installed app need migrations 80 and 81.
 - **P32 live rerun:** repository creation, push, pull request and checks on a new private test repository (dev
@@ -76,12 +76,15 @@ Open items:
 ## Next eligible prompt
 
 Docs and owner decisions are current as of November 29. Next, in order: finish the open pull requests (#259, #263,
-#265, #266, #267) in their own threads; the AI-only run's evidence export and frozen analysis (needs Jordan's
-read-only database OK), then thesis draft 3 before the December 2 defense; the loose ends above that need Jordan's
+#265, #266, #267) in their own threads; the review of thesis Section 6 (AI-only run) before the December 2 defense; the loose ends above that need Jordan's
 PC or typed OK (migrations 80 and 81 on the PC, web-discovery-v3 requalification, 0.1.9 in-app update and file
 drag, P32 rerun, N3 check 13 with `cargo test`, F11 slice 2); then the owner's choice between a short P17
 acceptance walk and build phase 2 (B5 PyPI packages first). Do not automatically install, publish, run a live provider or advance the
 pilot or thesis. Accepted owner decisions and existing scoped grants remain authoritative.
+
+## November 29 update — thesis Section 6 from the AI-only run (docs only, no migration or ADR)
+
+`docs/thesis/THESIS_DRAFT.md` Section 6 and E19 now report the AI-only run (ADR-0133) from the evidence committed in #270 (`tracking/evidence/thesis-ai-run-2026-11-28/`): 6 of 6 completed (3/3 small, 3/3 larger), 14 plan requests, 1 repair round, $0 metered, 123/123 extended held-out cases, in the protocol section 8 wording with its caveats, and the four recorded deviations (installed app on the second PC, which protocol section 5 rules out; no pre-run backup; tasks started by an AI agent by screen control; database read after the window), plus the daily cap of 200, the worker not named in the records and the step 3 statement. Nothing else in the draft changed except the abstract sentence and the remaining-work list.
 
 ## November 29 update — thesis draft 3 (docs only, no migration or ADR)
 
