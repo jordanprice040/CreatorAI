@@ -55,6 +55,7 @@ const SWITCHES: AutopilotSettingKey[] = [
   'keep_close_leader',
   'next_candidate',
   'decide_for_me',
+  'draft_spec',
   'draft_proposal_sections',
   'close_unknown_plan_requests',
   'choose_model_ethics',
@@ -311,8 +312,9 @@ export function StillStops() {
           changes and raising budgets: never automatic.
         </li>
         <li>
-          Value questions, a flagged ethical concern, and writing or freezing a
-          software spec.
+          Value questions, a flagged ethical concern, and freezing a software
+          spec (with “{AUTOPILOT_SETTING_TEXT.draft_spec.label}” on, it drafts
+          and saves the spec first, so freezing it is all that is left).
         </li>
       </ul>
     </details>

@@ -54,6 +54,14 @@ export const AutopilotSettingsValuesSchema = z.strictObject({
    * Part of Hands-off.
    */
   decide_for_me: z.boolean(),
+  /**
+   * ADR-0142 (Jordan, November 28): "Draft the spec, I freeze it". At a software option chosen
+   * for a build, asks a model qualified for drafting specs (spec-cases-v2) to draft its spec and
+   * saves the draft as an unfrozen spec, marked as drafted. The autopilot still stops there: only
+   * a person freezes a spec, because the frozen spec sets the checks a build is judged by
+   * (invariants 3 and 8). Part of Hands-off.
+   */
+  draft_spec: z.boolean(),
 });
 export type AutopilotSettingsValues = z.infer<
   typeof AutopilotSettingsValuesSchema
@@ -72,6 +80,7 @@ export const AUTOPILOT_SETTINGS_DEFAULT: AutopilotSettingsValues = {
   draft_proposal_sections: false,
   close_unknown_plan_requests: false,
   decide_for_me: false,
+  draft_spec: false,
 };
 
 /**
@@ -92,6 +101,7 @@ export function handsOff(v: AutopilotSettingsValues): AutopilotSettingsValues {
     draft_proposal_sections: true,
     close_unknown_plan_requests: true,
     decide_for_me: true,
+    draft_spec: true,
   };
 }
 /** The switches Hands-off leaves as they are. */
@@ -243,6 +253,10 @@ export const AUTOPILOT_SETTING_TEXT: Record<
   decide_for_me: {
     label: 'Decide for me',
     text: 'When custom software ranks first but its build is still blocked (an incomplete opportunity assessment, no humility review, or not first on opportunity), takes it to validation before building and writes its validation plan, instead of stopping. When a choice you made under Decide was on older scores, records the same choice again on the current ones and goes on. It never passes a gate for you (only you can, under Decide) and never starts a build; the choice says which setting made it.',
+  },
+  draft_spec: {
+    label: 'Draft the spec, I freeze it',
+    text: 'When a software option is chosen for a build, asks a model qualified for drafting specs (on a ChatGPT plan or Claude Code connection, command-line programs only) to draft its spec, and saves the draft as a spec that is not frozen yet. One of the autopilot’s calls. The autopilot still stops there: read the spec, change it if you like, and freeze it under Build › Spec. Only you freeze a spec, because it sets the checks the build is judged by. With no qualified model, or when the draft fails, it stops for you to write the spec, and says why.',
   },
   draft_proposal_sections: {
     label: 'Draft a proposal’s missing sections',
