@@ -50,3 +50,7 @@ For a later authorized rehearsal use docs/LOCAL_DEVELOPMENT.md, docs/ISOLATED_EX
 ## November 19, 2026 note (draft 2)
 
 The script above is the October 18 fixture demonstration and keeps its scope. The defense on December 2 will also need to show the live evidence in draft 2 (Sections 5.2–5.4 of the [thesis draft](THESIS_DRAFT.md)). Use committed records and screenshots for that (for example the [p14-xl-v1 record](../../tracking/evidence/p14-xl-v1-live-qualify-2026-11-17/README.md), the [Autopilot page walk](../../tracking/evidence/autopilot-page/README.md), the [GitHub App walk](../../tracking/evidence/github-app-setup/README.md) and the [F4 trial](../../tracking/evidence/f4-live-trial-2026-11-17/README.md)) and label each as the dated record it is, not a live run. Any live demonstration on Jordan's PC needs Jordan's own go-ahead. The updated defense outline and slides are separate work.
+
+## November 29, 2026 note (draft 3)
+
+Draft 3 adds the November 22–28 work. The November 28 autopilot and Decide changes are shown only by fixture walks (for example the [friction audit](../../tracking/evidence/autopilot-friction/) and the [Decide override walk](../../tracking/evidence/decide-override/)) and by owner reports, not by live runs; label them so. The 0.1.9 tester build is a build check and an owner report. Show nothing from the AI-only run until its records and frozen analysis are committed; until then Section 6 of the [thesis draft](THESIS_DRAFT.md) is a placeholder.

@@ -1,0 +1,73 @@
+{
+  "id": "7baa9ce8-5913-4767-904c-d751661543b0",
+  "workspace_id": "ade1a389-1aa6-43e1-bcf0-9e4fde62c111",
+  "connection_id": "731d0422-1f5f-4505-be98-295c5f6bfcb0",
+  "recipe": "python-build/1",
+  "benchmark_id": "ai-run-recipe-v1",
+  "model_id": "gpt-6-astra",
+  "builder_prompt_sha256": "1417735c421c97fa9c5626f6fe027fbf9fc8893a0f76dc5b5031c3de23d9bb7e",
+  "reviewer_prompt_sha256": "9e1cc6b4184526512d4cafa6f0f7f450579935c0bacaa3f17c558b1d2908f99c",
+  "freeze_sha256": "7571e2ab2811ac93d18e5fc3828b596498d62e9babbda831e8f97a5ca96262d8",
+  "max_input_chars": 128000,
+  "source": "in_app",
+  "fixture": false,
+  "state": "qualified",
+  "attempts_needed": 1,
+  "passed": 1,
+  "reason": "1 of 1 attempts met every pass bar.",
+  "evidence": null,
+  "attempts": [
+    {
+      "id": "49d76b23-5dd6-4a5f-b208-357ed2fd2265",
+      "slot": 1,
+      "replaces": null,
+      "state": "passed",
+      "reason": "Every pass bar met.",
+      "product_id": "f36bf987-d36e-4769-9b9f-edccd928b916",
+      "build_id": "075bbe9d-e2c2-47e3-98e8-36b555c0c80b",
+      "request_limit": 6,
+      "requests": 2,
+      "repairs": 0,
+      "result": {
+        "bars": [
+          {
+            "key": "build_verified",
+            "passed": true,
+            "detail": "Verified in 2 requests and 0 repair rounds; QA passed every frozen case and the reviewer approved."
+          },
+          {
+            "key": "requests_within_cap",
+            "passed": true,
+            "detail": "2 of at most 6 requests (the build's own cap)."
+          },
+          {
+            "key": "package_verified",
+            "passed": true,
+            "detail": "The exported package passed all 13 frozen cases again in the worker."
+          },
+          {
+            "key": "extended_cases",
+            "passed": true,
+            "detail": "All 18 extended cases passed."
+          }
+        ],
+        "build_reason": "Fresh review and executed acceptance cases passed for this exact task candidate",
+        "manifest_sha256": "6a0527146536bc0d4bf171b5b26f53dcf2b8d450ab40ebaff5b141867aa0478e",
+        "archive_sha256": "95916a87eba5b26d7ad1cb606537ede334940f67f3df916ba8ffed4699be41b1",
+        "extended": {
+          "passed": 18,
+          "total": 18,
+          "failed": []
+        },
+        "wall_ms": 82298
+      },
+      "started_at": "2026-11-28T10:08:51.664Z",
+      "finished_at": "2026-11-28T10:10:13.971Z"
+    }
+  ],
+  "executing": false,
+  "version": 3,
+  "created_by": "00000000-0000-4000-8000-000000000001",
+  "created_at": "2026-11-28T10:08:51.636Z",
+  "finished_at": "2026-11-28T10:10:13.974Z"
+}

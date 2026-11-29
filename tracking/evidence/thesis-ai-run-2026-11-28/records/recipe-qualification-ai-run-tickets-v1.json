@@ -1,0 +1,78 @@
+{
+  "id": "27d55fc1-f095-49ad-952a-937708113cc7",
+  "workspace_id": "ade1a389-1aa6-43e1-bcf0-9e4fde62c111",
+  "connection_id": "731d0422-1f5f-4505-be98-295c5f6bfcb0",
+  "recipe": "python-build/1",
+  "benchmark_id": "ai-run-tickets-v1",
+  "model_id": "gpt-6-astra",
+  "builder_prompt_sha256": "1417735c421c97fa9c5626f6fe027fbf9fc8893a0f76dc5b5031c3de23d9bb7e",
+  "reviewer_prompt_sha256": "9e1cc6b4184526512d4cafa6f0f7f450579935c0bacaa3f17c558b1d2908f99c",
+  "freeze_sha256": "f2926e7613e5937db8ccf8c41e1ebe361de10f980e350bfa1129b1273690b77b",
+  "max_input_chars": 128000,
+  "source": "in_app",
+  "fixture": false,
+  "state": "qualified",
+  "attempts_needed": 1,
+  "passed": 1,
+  "reason": "1 of 1 attempts met every pass bar.",
+  "evidence": null,
+  "attempts": [
+    {
+      "id": "de1249c2-740e-4bc3-9faf-d1c6c5904cf5",
+      "slot": 1,
+      "replaces": null,
+      "state": "passed",
+      "reason": "Every pass bar met.",
+      "product_id": "dd74fa20-948f-416f-8a7a-78090d8a92c1",
+      "build_id": "e6133038-b2cf-41cf-a8af-4c2fa6be0361",
+      "request_limit": 8,
+      "requests": 2,
+      "repairs": 0,
+      "result": {
+        "bars": [
+          {
+            "key": "build_verified",
+            "passed": true,
+            "detail": "Verified in 2 requests and 0 repair rounds; QA passed every frozen case and the reviewer approved."
+          },
+          {
+            "key": "requests_within_cap",
+            "passed": true,
+            "detail": "2 of at most 8 requests (the build's own cap)."
+          },
+          {
+            "key": "package_verified",
+            "passed": true,
+            "detail": "The exported package passed all 12 frozen cases again in the worker."
+          },
+          {
+            "key": "extended_cases",
+            "passed": true,
+            "detail": "All 23 extended cases passed."
+          },
+          {
+            "key": "structure",
+            "passed": true,
+            "detail": "src/sla has __init__.py and all 6 named modules, each with a function and imported, and src/main.py imports from sla"
+          }
+        ],
+        "build_reason": "Fresh review and executed acceptance cases passed for this exact task candidate",
+        "manifest_sha256": "855c7637887ee5781b28b18c5d3737421353c698d8371e3a52562596d94dea7a",
+        "archive_sha256": "4fd389f352549a5b9d5762fd871789e67db54231c14ce0f2ac0cf52789185d56",
+        "extended": {
+          "passed": 23,
+          "total": 23,
+          "failed": []
+        },
+        "wall_ms": 127057
+      },
+      "started_at": "2026-11-28T09:58:57.151Z",
+      "finished_at": "2026-11-28T10:01:04.231Z"
+    }
+  ],
+  "executing": false,
+  "version": 3,
+  "created_by": "00000000-0000-4000-8000-000000000001",
+  "created_at": "2026-11-28T09:58:57.128Z",
+  "finished_at": "2026-11-28T10:01:04.236Z"
+}

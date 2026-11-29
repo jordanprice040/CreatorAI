@@ -1,0 +1,198 @@
+{
+  "ok": true,
+  "protocol": "thesis-ai-only-run-v1",
+  "primary": {
+    "completed": 6,
+    "of": 6,
+    "small": {
+      "completed": 3,
+      "of": 3
+    },
+    "larger": {
+      "completed": 3,
+      "of": 3
+    }
+  },
+  "secondary": {
+    "outcomes": {
+      "completed": 6,
+      "not_completed": 0,
+      "no_verdict": 0,
+      "not_run": 0
+    },
+    "requests": 14,
+    "repairs": 1,
+    "wall_ms": 672403,
+    "extended_cases": {
+      "passed": 123,
+      "total": 123,
+      "tasks_with_package": 6
+    }
+  },
+  "tasks": [
+    {
+      "id": "ai-run-loans-v1",
+      "scale": "larger",
+      "outcome": "completed",
+      "completed": true,
+      "record_id": "b3824117-b22a-49bf-97ae-ff8703ca6f5a",
+      "restarts": 0,
+      "requests": 2,
+      "repairs": 0,
+      "wall_ms": 128466,
+      "first_failed_bar": null,
+      "bars": {
+        "build_verified": true,
+        "requests_within_cap": true,
+        "package_verified": true,
+        "extended_cases": true,
+        "structure": true
+      },
+      "extended": {
+        "passed": 23,
+        "total": 23
+      },
+      "package": "5ebcedd9b01bfb9821c144fc0d45b7b3be74fbd5b162a3359fa114a48597967f",
+      "reason": "Every pass bar met.",
+      "deviations": []
+    },
+    {
+      "id": "ai-run-tickets-v1",
+      "scale": "larger",
+      "outcome": "completed",
+      "completed": true,
+      "record_id": "27d55fc1-f095-49ad-952a-937708113cc7",
+      "restarts": 0,
+      "requests": 2,
+      "repairs": 0,
+      "wall_ms": 127057,
+      "first_failed_bar": null,
+      "bars": {
+        "build_verified": true,
+        "requests_within_cap": true,
+        "package_verified": true,
+        "extended_cases": true,
+        "structure": true
+      },
+      "extended": {
+        "passed": 23,
+        "total": 23
+      },
+      "package": "4fd389f352549a5b9d5762fd871789e67db54231c14ce0f2ac0cf52789185d56",
+      "reason": "Every pass bar met.",
+      "deviations": []
+    },
+    {
+      "id": "ai-run-fares-v1",
+      "scale": "larger",
+      "outcome": "completed",
+      "completed": true,
+      "record_id": "4a21749f-b460-45ad-9b4b-0e1ff88dabb8",
+      "restarts": 0,
+      "requests": 4,
+      "repairs": 1,
+      "wall_ms": 160176,
+      "first_failed_bar": null,
+      "bars": {
+        "build_verified": true,
+        "requests_within_cap": true,
+        "package_verified": true,
+        "extended_cases": true,
+        "structure": true
+      },
+      "extended": {
+        "passed": 24,
+        "total": 24
+      },
+      "package": "feaa60e6c3672e1fc10b61a2e44bee76297cea0ad79cdc2af9c97b9bba221d3c",
+      "reason": "Every pass bar met.",
+      "deviations": []
+    },
+    {
+      "id": "ai-run-shifts-v1",
+      "scale": "small",
+      "outcome": "completed",
+      "completed": true,
+      "record_id": "dc0db41f-af2b-4cb1-935b-161c2f9908ff",
+      "restarts": 0,
+      "requests": 2,
+      "repairs": 0,
+      "wall_ms": 83738,
+      "first_failed_bar": null,
+      "bars": {
+        "build_verified": true,
+        "requests_within_cap": true,
+        "package_verified": true,
+        "extended_cases": true
+      },
+      "extended": {
+        "passed": 17,
+        "total": 17
+      },
+      "package": "f28b4884a1bb9f0e2befbfad9caaf55934813633f4673b1e16eba7d8b239f29e",
+      "reason": "Every pass bar met.",
+      "deviations": []
+    },
+    {
+      "id": "ai-run-grades-v1",
+      "scale": "small",
+      "outcome": "completed",
+      "completed": true,
+      "record_id": "4dba10d0-672a-4501-8e0b-45a21c990016",
+      "restarts": 0,
+      "requests": 2,
+      "repairs": 0,
+      "wall_ms": 90668,
+      "first_failed_bar": null,
+      "bars": {
+        "build_verified": true,
+        "requests_within_cap": true,
+        "package_verified": true,
+        "extended_cases": true
+      },
+      "extended": {
+        "passed": 18,
+        "total": 18
+      },
+      "package": "a996605e336c8e71fbbc5ff552d027abf72278758b0239672a70202c438fe3e9",
+      "reason": "Every pass bar met.",
+      "deviations": []
+    },
+    {
+      "id": "ai-run-recipe-v1",
+      "scale": "small",
+      "outcome": "completed",
+      "completed": true,
+      "record_id": "7baa9ce8-5913-4767-904c-d751661543b0",
+      "restarts": 0,
+      "requests": 2,
+      "repairs": 0,
+      "wall_ms": 82298,
+      "first_failed_bar": null,
+      "bars": {
+        "build_verified": true,
+        "requests_within_cap": true,
+        "package_verified": true,
+        "extended_cases": true
+      },
+      "extended": {
+        "passed": 18,
+        "total": 18
+      },
+      "package": "95916a87eba5b26d7ad1cb606537ede334940f67f3df916ba8ffed4699be41b1",
+      "reason": "Every pass bar met.",
+      "deviations": []
+    }
+  ],
+  "deviations": [],
+  "window": {
+    "opened": "2026-11-21T01:15:10.000Z",
+    "closes": "2026-11-28T11:59:59.999Z"
+  },
+  "route": {
+    "connection_id": "731d0422-1f5f-4505-be98-295c5f6bfcb0",
+    "model_id": "gpt-6-astra",
+    "builder_prompt_sha256": "1417735c421c97fa9c5626f6fe027fbf9fc8893a0f76dc5b5031c3de23d9bb7e",
+    "reviewer_prompt_sha256": "9e1cc6b4184526512d4cafa6f0f7f450579935c0bacaa3f17c558b1d2908f99c"
+  }
+}
