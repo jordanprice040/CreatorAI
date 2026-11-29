@@ -69,6 +69,10 @@ rerun, N3 check 13 with `cargo test`, F11 slice 2); then the owner's choice betw
 build phase 2 (B5 PyPI packages first). Do not automatically install, publish, run a live provider or advance the
 pilot or thesis. Accepted owner decisions and existing scoped grants remain authoritative.
 
+## November 29 update — Qualify building by build size (ADR-0141, migration 82)
+
+Models › Qualify building now lists build sizes (small Python, larger Python, web pages) with what each unlocks, where it stands for the chosen model and a Qualify button each; older versions, stress tests and the thesis tasks sit under "More benchmarks". "Qualify for all build sizes" runs every size that still needs it as one server-side series (migration 82: a record carries the benchmarks queued after it; the next starts with Start's checks only when the one before qualifies). The Build page's trial warnings offer "Qualify for larger builds" / "Qualify for web builds", which open the confirmation on Models. Checked in the cloud on a throwaway database with the fixture plan stand-in ($0): 4 new database tests, 3 new web-rule tests and a browser walk (`tracking/evidence/qualify-build-sizes/`). No live qualification ran; schema becomes 82 when this merges, so the dev studio and installed app need the migration first.
+
 ## November 28 update — web search told its search limit (ADR-0140, no migration)
 
 The scout's prompt and input state its search limit (role version 3), and both web search forms have a "Searches per web search" field (1 to 10, the plan route's own bound). The web discovery benchmark is now web-discovery-v3: v2's viewed held-out scout cases became practice and three fresh held-out scout cases test limits 1, 5 and 10; the held-out guard no longer counts a web case's derived input in its key (review of #262). After this merges, web search needs the model qualified again on web-discovery-v3 under Models and connections before it can run: live plan requests, Jordan's typed OK.
