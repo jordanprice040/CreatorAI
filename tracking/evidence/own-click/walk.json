@@ -1,0 +1,14 @@
+{
+  "saved": {
+    "workspace_id": "f6d1aece-2045-46bc-bd23-2190618504ea",
+    "actions": [
+      "product.commit_build"
+    ],
+    "version": 1,
+    "updated_by": "00000000-0000-4000-8000-000000000001",
+    "updated_at": "2026-11-29T00:36:35.497Z",
+    "can_change": true
+  },
+  "summary": "Approve with my own click\nOn for Start build",
+  "errors": []
+}
