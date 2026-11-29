@@ -1444,7 +1444,6 @@ function BuilderAlternative({
   );
 }
 
-/** The build plan: which run, budget, pricing, humility review and builder; limits in range. */
 /**
  * ADR-0141: opens this connection's Qualify building with the model and the size's benchmark
  * picked and the confirmation shown. Nothing starts until the person presses Start there.
@@ -1484,6 +1483,7 @@ function QualifySizeButton({
   );
 }
 
+/** The build plan: which run, budget, pricing, humility review and builder; limits in range. */
 function StartBuild({
   taskKey,
   specId,

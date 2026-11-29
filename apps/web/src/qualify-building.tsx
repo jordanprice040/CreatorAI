@@ -31,10 +31,11 @@ const POLL_MS = 10_000;
 
 /**
  * ADR-0105 (B1), ADR-0141: qualify building on this connection, one row per build size with
- * what it unlocks and where it stands, and one press to qualify every size that still needs it. Three live builds of one frozen in-app
- * benchmark with the model as builder and reviewer, run by the studio in the background. Only a
- * qualified, non-fixture record lifts the "unqualified trial" label (web builds, and larger Python
- * builds per ADR-0112), and only for builds on this connection, this model and today's role prompts.
+ * what it unlocks and where it stands, and one press to qualify every size that still needs it.
+ * A qualification is three live builds of one frozen in-app benchmark with the model as builder
+ * and reviewer, run by the studio in the background. Only a qualified, non-fixture record lifts
+ * the "unqualified trial" label (web builds, and larger Python builds per ADR-0112), and only for
+ * builds on this connection, this model and today's role prompts.
  */
 export function QualifyBuilding({
   base,
@@ -105,12 +106,20 @@ export function QualifyBuilding({
   const target = useQualifyTarget();
   useEffect(() => {
     if (!target || target.connection_id !== connection.id || !offers) return;
-    if (models.includes(target.model_id)) setModel(target.model_id);
+    box.current?.scrollIntoView({ block: 'start' });
+    clearQualifyTarget(target);
+    // Review 1 L-3: never offer to qualify a different model than the build uses.
+    if (!models.includes(target.model_id)) {
+      setConfirm(null);
+      setError(
+        `${target.model_id} isn't verified on this connection now, so it can't be qualified for building here. Check model access for it above first.`,
+      );
+      return;
+    }
+    setModel(target.model_id);
     setBench(target.benchmark_id);
     setConfirm('one');
     setError('');
-    box.current?.scrollIntoView({ block: 'start' });
-    clearQualifyTarget(target);
   }, [target, offers, connection.id, models.join('\n')]);
   const pick =
     (models.includes(model) ? model : '') ||
@@ -141,6 +150,7 @@ export function QualifyBuilding({
       offer: o,
     });
   const blockers = offer ? blockersFor(offer) : [];
+  const inputCap = connection.settings.caps.responses.max_input_chars;
   const seriesBlockers = plan.length
     ? [
         ...blockersFor(plan[0]!.offer),
@@ -150,6 +160,13 @@ export function QualifyBuilding({
           .map(
             (p) =>
               `${p.offer.label} can't run: ${p.offer.freeze_problems.join('; ')}.`,
+          ),
+        // Review 1 L-1: the server checks each size's full floor at Start; this is its first part.
+        ...plan
+          .filter((p) => p.offer.min_input_chars > inputCap)
+          .map(
+            (p) =>
+              `${p.offer.label} needs a per-request input cap of at least ${p.offer.min_input_chars} characters; this connection's is ${inputCap}. Raise it under Models and connections.`,
           ),
       ]
     : [];
@@ -174,13 +191,9 @@ export function QualifyBuilding({
   }
   async function stop(r: RecipeQualificationRecord) {
     setError('');
-    const out = await act(
-      `recipe-qualifications/${r.id}/stop`,
-      {},
-      undefined,
-      setError,
-    );
-    if (out) setReads((n) => n + 1);
+    await act(`recipe-qualifications/${r.id}/stop`, {}, undefined, setError);
+    // Review 1 M-1: read again either way, so a refused Stop shows what runs now.
+    setReads((n) => n + 1);
   }
   const ask = (id: string) => {
     setBench(id);

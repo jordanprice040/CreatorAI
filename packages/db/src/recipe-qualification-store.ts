@@ -2,8 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
   RecipeAttemptResultSchema,
+  BuildRecipeSchema,
+  RecipeBenchmarkIdSchema,
   type RecipeAttempt,
   type RecipeAttemptResult,
+  type RecipeBenchmarkId,
   type RecipeQualificationRecord,
 } from '@creator/contracts';
 import { fail, iso, uuid, type Row } from './store.js';
@@ -45,7 +48,7 @@ const nullableIso = (v: unknown) => (v == null ? null : iso(v));
  * series: what Start would otherwise read from the frozen files and the current prompts.
  */
 export interface QueuedRecipe {
-  benchmark_id: string;
+  benchmark_id: RecipeBenchmarkId;
   recipe: RecipeQualificationRecord['recipe'];
   attempts_needed: number;
   freeze_sha256: string;
@@ -54,8 +57,33 @@ export interface QueuedRecipe {
   min_input_chars: number;
 }
 
+/**
+ * The stored queue, checked as it is read. Only the studio writes it (at Start, from the frozen
+ * benchmarks), so a malformed entry is a fault, never something to start.
+ */
 export function queuedRecipes(v: unknown): QueuedRecipe[] {
-  return Array.isArray(v) ? (v as QueuedRecipe[]) : [];
+  if (v == null) return [];
+  if (!Array.isArray(v))
+    throw new Error('A stored build qualification queue is not a list.');
+  return v.map((q: Record<string, unknown>) => {
+    const ok =
+      q != null &&
+      RecipeBenchmarkIdSchema.safeParse(q.benchmark_id).success &&
+      BuildRecipeSchema.safeParse(q.recipe).success &&
+      Number.isInteger(q.attempts_needed) &&
+      Number.isInteger(q.min_input_chars) &&
+      [
+        'freeze_sha256',
+        'builder_prompt_sha256',
+        'reviewer_prompt_sha256',
+      ].every(
+        (k) =>
+          typeof q[k] === 'string' && /^[0-9a-f]{64}$/.test(q[k] as string),
+      );
+    if (!ok)
+      throw new Error('A stored build qualification queue entry is malformed.');
+    return q as unknown as QueuedRecipe;
+  });
 }
 
 export function toAttempt(r: Row, requests: number): RecipeAttempt {

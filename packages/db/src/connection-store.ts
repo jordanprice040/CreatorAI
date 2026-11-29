@@ -6906,6 +6906,8 @@ export class ConnectionStore extends AutomationStore {
     req: { benchmark_id: string; model_id: string },
     bound: RecipeStartBound,
     queued: QueuedRecipe[],
+    /** ADR-0141 review 1 M-1: the series record this one starts after, if any. */
+    follows: string | null = null,
   ): Promise<string> {
     const conn = await this.#lock(c, ws, connectionId);
     const problems: string[] = [];
@@ -6939,6 +6941,12 @@ export class ConnectionStore extends AutomationStore {
       problems.push(
         `This connection's per-request input cap (${cap} characters) is smaller than this benchmark needs (at least ${bound.min_input_chars}: its first builder request, or the floor its frozen expectations set). Raise it under Models and connections, then start again.`,
       );
+    // Review 1 L-1: a later size that could never fit is refused now, before the first runs.
+    for (const q of queued)
+      if (cap < q.min_input_chars)
+        problems.push(
+          `This connection's per-request input cap (${cap} characters) is smaller than ${q.benchmark_id}, later in this series, needs (at least ${q.min_input_chars}). Raise it under Models and connections, then start again.`,
+        );
     const room = await this.#recipeRoom(c, conn, false);
     if (room.kind === 'stop')
       problems.push(room.reason.charAt(0).toUpperCase() + room.reason.slice(1));
@@ -6960,8 +6968,8 @@ export class ConnectionStore extends AutomationStore {
     await c.query(
       `insert into recipe_qualifications (id, workspace_id, connection_id, recipe, benchmark_id,
          model_id, builder_prompt_sha256, reviewer_prompt_sha256, freeze_sha256, source, fixture,
-         state, attempts_needed, created_by, max_input_chars, min_input_chars, queued)
-       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'in_app',$10,'running',$11,$12,$13,$14,$15)`,
+         state, attempts_needed, created_by, max_input_chars, min_input_chars, queued, follows)
+       values ($1,$2,$3,$4,$5,$6,$7,$8,$9,'in_app',$10,'running',$11,$12,$13,$14,$15,$16)`,
       [
         id,
         ws,
@@ -6978,6 +6986,7 @@ export class ConnectionStore extends AutomationStore {
         cap,
         bound.min_input_chars,
         JSON.stringify(queued),
+        follows,
       ],
     );
     return id;
@@ -7008,6 +7017,7 @@ export class ConnectionStore extends AutomationStore {
         { benchmark_id: next.benchmark_id, model_id: String(q.model_id) },
         next,
         rest,
+        String(q.id),
       );
       await c.query('release savepoint recipe_queue_start');
     } catch (e) {
@@ -7026,7 +7036,11 @@ export class ConnectionStore extends AutomationStore {
     }
   }
 
-  /** The owner stops a running build qualification; a running attempt ends without a verdict. */
+  /**
+   * The owner stops a running build qualification; a running attempt ends without a verdict.
+   * ADR-0141 review 1 M-1: Stop on a series record that has already qualified stops the size of
+   * the same series running now, since the page may not have read the next start yet.
+   */
   async stopRecipeQualification(
     ctxIn: CommandContext,
     ws: string,
@@ -7037,12 +7051,30 @@ export class ConnectionStore extends AutomationStore {
     parse(StopRecipeQualificationRequestSchema, body);
     return this.tx(async (c) => {
       await this.requireOwner(c, uuid(ws), ctx.actorId);
-      const q = await lockRecipeQualification(c, ws, id);
-      if (q.state !== 'running')
-        throw fail(
-          'INVALID_TRANSITION',
-          'This qualification has already ended.',
-        );
+      let q = await lockRecipeQualification(c, ws, id);
+      if (q.state !== 'running') {
+        const later = (
+          await c.query(
+            `with recursive series as (
+               select id, state from recipe_qualifications where follows = $1
+               union all
+               select r.id, r.state from recipe_qualifications r join series s on r.follows = s.id)
+             select id from series where state = 'running' limit 1`,
+            [q.id],
+          )
+        ).rows[0] as { id: string } | undefined;
+        if (!later)
+          throw fail(
+            'INVALID_TRANSITION',
+            'This qualification has already ended.',
+          );
+        q = await lockRecipeQualification(c, ws, later.id);
+        if (q.state !== 'running')
+          throw fail(
+            'INVALID_TRANSITION',
+            'This qualification has already ended.',
+          );
+      }
       await c.query(
         `update recipe_qualification_attempts set state = 'invalid', finished_at = clock_timestamp(),
            reason = 'Stopped by the owner before a verdict.'

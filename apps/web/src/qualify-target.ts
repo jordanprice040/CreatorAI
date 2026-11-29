@@ -14,10 +14,17 @@ let pending: QualifyTarget | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
+/**
+ * Review 1 N-5: how long a request waits for Models to show it. One that Models never shows (the
+ * connection was removed, or its details didn't load) lapses instead of opening on a later visit.
+ */
+const TARGET_MS = 60_000;
+
 /** Asks Models and connections to open this build qualification for confirmation. */
 export function requestQualifyBuilding(target: QualifyTarget) {
   pending = target;
   emit();
+  setTimeout(() => clearQualifyTarget(target), TARGET_MS);
 }
 
 /** Called once the page has shown the target, so a later visit opens normally. */

@@ -453,7 +453,7 @@ export const RecipeQualificationRecordSchema = z.strictObject({
    * ADR-0141: the benchmarks still to run after this one ("Qualify for all build sizes"). The
    * first starts by itself, with the same checks as Start, only when this one qualifies.
    */
-  queued: z.array(z.string().min(1).max(80)).max(RECIPE_QUEUE_MAX),
+  queued: z.array(RecipeBenchmarkIdSchema).max(RECIPE_QUEUE_MAX),
   /** ADR-0141: why the next queued benchmark did not start after this one qualified. */
   queue_note: z.string().max(4000).nullable(),
   /** True while this studio process works on it. */
