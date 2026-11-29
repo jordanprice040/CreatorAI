@@ -42,7 +42,7 @@ the record of each package and are appended to, not rewritten.
 | Qualify by build size (#267)                                | Merged November 29 (ADR-0141, migration 82): building is qualified by build size, with one series for all sizes                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
 | "Draft the spec, I freeze it" (#266)                        | Merged November 29 (ADR-0142, no migration): Hands-off drafts a software option's spec, and only a person freezes it                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |
 | Approve with my own click (#265)                            | Merged November 29 (ADR-0143, migration 84): with the setting on, pressing Start build is the build's one approval                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                               |
-| Thesis (T14–T19)                                            | Scope chosen November 19: engineering thesis on executed evidence plus a small frozen AI-only run reported alone; the three-arm study is future work. Draft 3 (`docs/thesis/`, #269) describes main `22cc904` with a fresh full test run. The AI-only run (ADR-0133) ran on November 28 and its evidence is committed (#270, `tracking/evidence/thesis-ai-run-2026-11-28/`): the frozen analysis reports 6 of 6 tasks completed, 14 plan requests, 1 repair round and 123/123 extended held-out cases, with the run's location (the second PC's installed 0.1.9 app) recorded as a deviation. Section 6 of the thesis is still a placeholder to fill from that analysis. **Defense December 2, submission December 7**; see `context/ROADMAP.md` |
+| Thesis (T14–T19)                                            | Scope chosen November 19: engineering thesis on executed evidence plus a small frozen AI-only run reported alone; the three-arm study is future work. Draft 3 (`docs/thesis/`, #269) describes main `22cc904` with a fresh full test run. The AI-only run (ADR-0133) ran on November 28 and its evidence is committed (#270, `tracking/evidence/thesis-ai-run-2026-11-28/`): the frozen analysis reports 6 of 6 tasks completed, 14 plan requests, 1 repair round and 123/123 extended held-out cases, with the run's location (the second PC's installed 0.1.9 app) recorded as a deviation. Section 6 of the thesis reports that analysis, its setup and all four recorded deviations (#271). **Defense December 2, submission December 7**; see `context/ROADMAP.md` |
 
 Owner rules (`tracking/DECISIONS.md`): the installer defaults to "Do not uninstall"; an update never restarts the PC
 by itself (if one ever needs a restart, the app asks first and offers a later option); the uninstaller has no
@@ -57,8 +57,8 @@ Open items:
 
 - **Open pull requests (each records its own section when it merges):** #259 (Windows test fixes), and #263 (Windows
   CI fixes, stacked on #259; retarget to main after #259 merges).
-- **Thesis AI-only run (ADR-0133):** run and analysis committed (#270). Next: fill thesis Section 6 from
-  `tracking/evidence/thesis-ai-run-2026-11-28/` and its recorded deviations, and update the deck slide.
+- **Thesis AI-only run (ADR-0133):** run and analysis committed (#270); thesis Section 6 and E19 report them
+  (#271). Next: update the deck slide from Section 6.
 - **Web search requalification:** GPT-6 Astra on web-discovery-v3 (ADR-0140). Needs Jordan's typed OK.
 - **Migrations on the PC:** the dev studio and the installed app need migrations 80 to 84.
 - **P32 live rerun:** repository creation, push, pull request and checks on a new private test repository (dev
@@ -76,12 +76,16 @@ Open items:
 ## Next eligible prompt
 
 Docs and owner decisions are current as of November 29. Next, in order: finish the open pull requests (#259 and #263)
-in their own threads; thesis Section 6 from the committed AI-only run analysis (#270) before the December 2
+in their own threads; the deck slide for the AI-only run from thesis Section 6 before the December 2
 defense; the loose ends above that need Jordan's PC or typed OK (migrations 80 to 84 on the PC, web-discovery-v3
 requalification, 0.1.9 in-app update and file drag, P32 rerun, N3 check 13 with `cargo test`, F11 slice 2); then the
 owner's choice between a short P17 acceptance walk and build phase 2 (B5 PyPI packages first). Do not automatically
 install, publish, run a live provider or advance the pilot or thesis. Accepted owner decisions and existing scoped
 grants remain authoritative.
+
+## November 29 handoff — thesis Section 6 from the AI-only run (docs only, no migration or ADR)
+
+`docs/thesis/THESIS_DRAFT.md` Section 6 and E19 report the AI-only run (ADR-0133) from the evidence committed in #270 (`tracking/evidence/thesis-ai-run-2026-11-28/`): 6 of 6 completed (3/3 small, 3/3 larger), 14 plan requests, 1 repair round, $0 metered, 123/123 extended held-out cases, in the protocol section 8 wording with its caveats. It also reports the setup `p14-larger-ledgercheck-v6` qualification on the same connection before the first task, the four recorded deviations (installed app on the second PC, which protocol section 5 rules out; no pre-run backup; tasks started by an AI agent by screen control, which could pass nothing but the benchmark and model; database read after the window with Jordan's OK), the daily cap of 200, the worker not named in the records and the step 3 statement. Section 5.2 now says v6 was not run on the Claude route; Section 8 names the third plan connection.
 
 ## November 29 handoff — thesis draft 3 (docs only, no migration or ADR)
 
