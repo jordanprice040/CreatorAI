@@ -51,7 +51,18 @@ const m = (await loadWeb('build-qualification.ts')) as {
       model: string;
       qualifications: readonly PlanQualification[];
     },
-  ) => { state: string; text: string };
+  ) => { state: string; text: string; raw?: string };
+  lastRunSummary: (
+    records: readonly RecipeQualificationRecord[],
+    model: string,
+    fixture: boolean,
+  ) => {
+    title: string;
+    lines: { label: string; ok: boolean; text: string }[];
+    requests: string;
+    next: string;
+    raw: string[];
+  } | null;
   seriesOffers: (
     statuses: ReadonlyMap<string, { state: string; text: string }>,
     offers: readonly Offer[],
@@ -130,6 +141,7 @@ const record = (
   attempts: [],
   queued: [],
   queue_note: null,
+  follows: null,
   executing: false,
   version: 5,
   created_by: randomUUID(),
@@ -349,7 +361,7 @@ test('ADR-0141: each build size says where it stands, by the rule the build labe
         }),
       ],
     }).text,
-    /last try \(p15-small-signup-v5, .*\) ended not qualified: Attempt 2 failed\./,
+    /last try \(p15-small-signup-v5, .*\) did not qualify, because a build did not pass the frozen checks/,
   );
   assert.equal(
     st(web, { records: [record({ state: 'running', passed: 1 })] }).state,
@@ -433,4 +445,132 @@ test('ADR-0141: More benchmarks says what each one is for', () => {
     m.benchmarkUse({ ...offer, id: 'p14-larger-ledgercheck-v5' } as Offer),
     /also counts for larger Python/,
   );
+});
+
+// The browser-missing stop Jordan saw on November 29, in the studio's words.
+const BROWSER_STOP =
+  'Attempt 1 stopped twice before a verdict (the frozen rules allow one replacement): Stopped before a verdict (infrastructure): Error: The worker did not finish check A1 (blocked: Missing isolation capability: reviewed headless browser 156.0.8078.47. Run install_browser.py in WSL (see docs/STATIC_WEB_RECIPE.md).; execution acc64ad3)';
+const attempt = (requests: number) =>
+  ({
+    id: randomUUID(),
+    requests,
+  }) as unknown as RecipeQualificationRecord['attempts'][number];
+
+test('A size that stopped on setup says why in plain words and keeps the raw reason for details', () => {
+  const web = m.BUILD_SIZES.find((x) => x.key === 'web')!;
+  const st = m.sizeStatus(web, {
+    records: [record({ state: 'stopped', passed: 0, reason: BROWSER_STOP })],
+    prompts,
+    model: 'm',
+    qualifications: [role('patch_build'), role('independent_review')],
+  });
+  assert.equal(st.state, 'not_yet');
+  assert.match(
+    st.text,
+    /stopped before a verdict, because the browser the studio checks web pages with is not set up in WSL/,
+  );
+  assert.match(st.text, /says nothing about the model/);
+  assert.doesNotMatch(st.text, /isolation capability|execution acc64ad3/);
+  assert.equal(st.raw, BROWSER_STOP);
+});
+
+test('ADR-0141: the last series says which sizes passed, which stopped and why, the requests it used, and the next step', () => {
+  const larger = record({
+    recipe: 'python-build/1',
+    benchmark_id: 'p14-larger-ledgercheck-v6',
+    created_at: '2026-11-29T04:00:00.000Z',
+    attempts: [attempt(2), attempt(3), attempt(2)],
+  });
+  const web = record({
+    state: 'stopped',
+    passed: 0,
+    reason: BROWSER_STOP,
+    follows: larger.id,
+    created_at: '2026-11-29T05:00:00.000Z',
+    attempts: [attempt(2), attempt(2)],
+  });
+  // An older single run of another model, and an older run of this one, are not part of it.
+  const older = record({ created_at: '2026-11-20T00:00:00.000Z' });
+  const other = record({
+    model_id: 'other',
+    created_at: '2026-11-29T06:00:00.000Z',
+  });
+  const s = m.lastRunSummary([web, older, other, larger], 'm', false)!;
+  assert.match(
+    s.title,
+    /Qualify for all build sizes.*started 2026-11-29 04:00 UTC/,
+  );
+  assert.deepEqual(
+    s.lines.map((l) => [l.label, l.ok]),
+    [
+      ['Larger Python programs', true],
+      ['Web pages', false],
+    ],
+  );
+  assert.match(s.lines[0]!.text, /qualified \(3 of 3 builds passed\)/);
+  assert.match(
+    s.lines[1]!.text,
+    /stopped before a verdict, because the browser .* not set up in WSL on this computer\. This says nothing about the model/,
+  );
+  assert.match(s.requests, /used 11 plan requests \(\$0 on the plan/);
+  assert.match(
+    s.next,
+    /Set up the web browser in WSL .*STATIC_WEB_RECIPE\.md.*then press Qualify/,
+  );
+  assert.deepEqual(s.raw, [`p15-small-signup-v5: ${BROWSER_STOP}`]);
+  // Nothing is summarised while a qualification runs; the running row says where it stands.
+  assert.equal(
+    m.lastRunSummary([larger, { ...web, state: 'running' }], 'm', false),
+    null,
+  );
+  assert.equal(m.lastRunSummary([], 'm', false), null);
+});
+
+test('ADR-0141: a series that failed on the model, or whose next size could not start, says so', () => {
+  const failed = record({
+    recipe: 'python-build/1',
+    benchmark_id: 'p14-larger-ledgercheck-v6',
+    state: 'not_qualified',
+    passed: 1,
+    reason: 'Attempt 2 failed: The build did not verify: repair limit.',
+    queued: ['p15-small-signup-v5'],
+  });
+  const f = m.lastRunSummary([failed], 'm', true)!;
+  assert.match(
+    f.lines[0]!.text,
+    /did not qualify, because a build did not pass the frozen checks, which counts against the model \(1 of 3/,
+  );
+  assert.deepEqual(f.lines[1], {
+    label: 'Web pages',
+    ok: false,
+    text: 'did not run, because the series ended before it.',
+  });
+  assert.match(f.next, /Nothing to fix: this is a result about the model/);
+  assert.match(f.requests, /No plan requests/);
+  const note =
+    "p15-small-signup-v5 did not start: This build qualification can't start yet. The connection's daily request cap leaves room for 1 more request, and a build needs at least 2.";
+  const capped = m.lastRunSummary(
+    [
+      record({
+        recipe: 'python-build/1',
+        benchmark_id: 'p14-larger-ledgercheck-v6',
+        queued: ['p15-small-signup-v5'],
+        queue_note: note,
+        attempts: [attempt(1)],
+      }),
+    ],
+    'm',
+    true,
+  )!;
+  assert.equal(
+    capped.lines[1]!.text,
+    'did not start, because today’s daily request cap ran out.',
+  );
+  assert.match(capped.next, /when the cap has room/);
+  assert.match(capped.requests, /1 plan request on this fixture connection/);
+  assert.deepEqual(capped.raw, [note]);
+  // One size qualified on its own: nothing left to do.
+  const one = m.lastRunSummary([record()], 'm', false)!;
+  assert.match(one.title, /^Last qualification run/);
+  assert.match(one.next, /Nothing to do: this size is qualified/);
 });

@@ -512,6 +512,7 @@ test('ADR-0105: only a finished, non-fixture qualified record lifts the trial la
     attempts: [],
     queued: [],
     queue_note: null,
+    follows: null,
     executing: false,
     version: 4,
     created_by: randomUUID(),

@@ -173,6 +173,8 @@ export type SizeState =
 export interface SizeStatus {
   state: SizeState;
   text: string;
+  /** The studio's own words for why the last try ended, for a details toggle. */
+  raw?: string;
 }
 
 const day = (iso: string) => iso.slice(0, 16).replace('T', ' ');
@@ -254,8 +256,228 @@ export function sizeStatus(
   return {
     state: 'not_yet',
     text: last
-      ? `Not qualified yet: the last try (${last.benchmark_id}, ${day(last.finished_at ?? last.created_at)} UTC) ended ${STATE_WORDS[last.state]}${last.reason ? `: ${last.reason}` : '.'}`
+      ? `Not qualified yet: the last try (${last.benchmark_id}, ${day(last.finished_at ?? last.created_at)} UTC) ${outcomeWords(last)}.`
       : `Not qualified yet: its builds are labelled unqualified trials.`,
+    ...(last?.reason ? { raw: last.reason } : {}),
+  };
+}
+
+// ---- What happened, in plain words ------------------------------------------------------------
+
+/** Why a qualification ended without qualifying, in plain words, and the one thing to do next. */
+export interface PlainStop {
+  /** Completes "because ...". */
+  cause: string;
+  /** Whether the result judged the model's own work (a failed build) or only the setup. */
+  aboutModel: boolean;
+  next: string;
+}
+
+const AGAIN = 'then press Qualify.';
+/**
+ * The studio's stop reasons, most specific first. They are matched anywhere in the reason,
+ * because a twice-stopped attempt wraps its replacement's reason.
+ */
+const STOP_CAUSES: readonly [RegExp, string, string][] = [
+  [
+    /reviewed headless browser/,
+    'the browser the studio checks web pages with is not set up in WSL on this computer',
+    `Set up the web browser in WSL (run install_browser.py; see docs/STATIC_WEB_RECIPE.md), ${AGAIN}`,
+  ],
+  [
+    /Missing isolation capability/,
+    'a tool the studio’s worker needs is not installed in WSL',
+    `Install what the details name in WSL (see docs/LOCAL_DEVELOPMENT.md), ${AGAIN}`,
+  ],
+  [
+    /The worker did not finish check|could not finish the package re-check/,
+    'the studio’s worker could not run the checks',
+    `Make sure the worker runs in WSL (see docs/LOCAL_DEVELOPMENT.md), ${AGAIN}`,
+  ],
+  [
+    /^Stopped by the owner/,
+    'you pressed Stop',
+    'Press Qualify when you want to run it again.',
+  ],
+  [
+    /daily request cap/,
+    'today’s daily request cap ran out',
+    'Press Qualify again when the cap has room.',
+  ],
+  [
+    /unknown outcome|past its time limit/,
+    'an earlier plan request on this connection has an unknown outcome',
+    `Settle that request under Models and connections, ${AGAIN}`,
+  ],
+  [
+    /per-request input cap/,
+    'the connection’s per-request input cap is too small for this benchmark',
+    `Raise the input cap under Models and connections, ${AGAIN}`,
+  ],
+  [
+    /The studio stopped during this attempt/,
+    'the studio closed while it was building (nothing was re-sent)',
+    'Press Qualify again.',
+  ],
+  [
+    /Plan roles are not ready|isn't qualified as the|Check model access/,
+    'the builder or reviewer was not ready on this connection',
+    `Check the model and its builder and reviewer qualifications above, ${AGAIN}`,
+  ],
+  [
+    /Role stopped|Plan request refused|can't take requests now/,
+    'a plan request got no answer (a sign-in, usage limit or outage)',
+    `Check the connection under Models and connections, ${AGAIN}`,
+  ],
+];
+
+/** Why a finished qualification did not qualify, from its state and the studio's reason. */
+export function plainStop(
+  state: RecipeQualificationRecord['state'],
+  reason: string | null,
+): PlainStop {
+  if (state === 'not_qualified')
+    return {
+      cause:
+        'a build did not pass the frozen checks, which counts against the model',
+      aboutModel: true,
+      next: 'Nothing to fix: this is a result about the model. Its builds of this size stay unqualified trials; qualifying again spends plan requests and may end the same way.',
+    };
+  const hit = STOP_CAUSES.find(([re]) => re.test(reason ?? ''));
+  return hit
+    ? { cause: hit[1], aboutModel: false, next: hit[2] }
+    : {
+        cause: 'something outside the model stopped it',
+        aboutModel: false,
+        next: `Read the details, fix what they name, ${AGAIN}`,
+      };
+}
+
+/** "stopped before a verdict, because ...": how one finished record ended. */
+function outcomeWords(r: RecipeQualificationRecord): string {
+  if (r.state === 'qualified') return 'qualified';
+  if (r.state === 'running') return 'is running';
+  const p = plainStop(r.state, r.reason);
+  return r.state === 'not_qualified'
+    ? `did not qualify, because ${p.cause}`
+    : `stopped before a verdict, because ${p.cause}; this says nothing about the model`;
+}
+
+/** A benchmark's name on this page: its build size when it has one. */
+const sizeLabel = (benchmark: string) =>
+  BUILD_SIZES.find((s) => s.benchmark === benchmark)?.label ?? benchmark;
+
+export interface RunSummary {
+  title: string;
+  /** One line per benchmark the run covered, in order. */
+  lines: { label: string; ok: boolean; text: string }[];
+  requests: string;
+  next: string;
+  /** The studio's own words for each stop, for a details toggle. */
+  raw: string[];
+}
+
+/**
+ * ADR-0141: what happened to this model's last finished qualification run here, whole series
+ * included: which sizes passed, which stopped and why, the plan requests it used, and the one
+ * next step. Null while one runs (the running row says where it stands) or before any.
+ */
+export function lastRunSummary(
+  records: readonly RecipeQualificationRecord[],
+  model: string,
+  fixture: boolean,
+): RunSummary | null {
+  const mine = records.filter(
+    (r) => r.model_id === model && r.source === 'in_app',
+  );
+  if (mine.some((r) => r.state === 'running')) return null;
+  const latest = mine
+    .slice()
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0];
+  if (!latest) return null;
+  const byId = (id: string | null) => mine.find((r) => r.id === id);
+  let root = latest;
+  const seen = new Set([root.id]);
+  for (
+    let up = byId(root.follows);
+    up && !seen.has(up.id);
+    up = byId(up.follows)
+  ) {
+    seen.add(up.id);
+    root = up;
+  }
+  const chain = [root];
+  for (
+    let down = mine.find((r) => r.follows === root.id);
+    down && !chain.includes(down);
+    down = mine.find((r) => r.follows === chain.at(-1)!.id)
+  )
+    chain.push(down);
+  const end = chain.at(-1)!;
+  const lines: RunSummary['lines'] = [];
+  const raw: string[] = [];
+  for (const r of chain) {
+    const label = sizeLabel(r.benchmark_id);
+    const builds = `${r.passed} of ${r.attempts_needed} builds passed`;
+    if (r.state === 'qualified')
+      lines.push({ label, ok: true, text: `qualified (${builds}).` });
+    else {
+      const p = plainStop(r.state, r.reason);
+      lines.push({
+        label,
+        ok: false,
+        text:
+          r.state === 'not_qualified'
+            ? `did not qualify, because ${p.cause} (${builds}).`
+            : `stopped before a verdict, because ${p.cause}. This says nothing about the model${r.passed ? ` (${builds} before it stopped)` : ''}.`,
+      });
+      if (r.reason) raw.push(`${r.benchmark_id}: ${r.reason}`);
+    }
+  }
+  let next =
+    end.state === 'qualified'
+      ? `Nothing to do: ${chain.length > 1 ? 'every size it ran' : 'this size'} is qualified.`
+      : plainStop(end.state, end.reason).next;
+  const [notStarted, ...rest] = end.queued;
+  if (notStarted) {
+    if (end.state === 'qualified') {
+      const p = plainStop('stopped', end.queue_note);
+      lines.push({
+        label: sizeLabel(notStarted),
+        ok: false,
+        text: `did not start, because ${p.cause}.`,
+      });
+      if (end.queue_note) raw.push(end.queue_note);
+      next = p.next;
+    } else
+      lines.push({
+        label: sizeLabel(notStarted),
+        ok: false,
+        text: 'did not run, because the series ended before it.',
+      });
+    for (const q of rest)
+      lines.push({
+        label: sizeLabel(q),
+        ok: false,
+        text: 'did not run, because the series ended before it.',
+      });
+  }
+  const used = chain.reduce(
+    (n, r) => n + r.attempts.reduce((m, a) => m + a.requests, 0),
+    0,
+  );
+  const plural = used === 1 ? '' : 's';
+  return {
+    title: `${chain.length > 1 || end.queued.length ? 'Last “Qualify for all build sizes” run' : 'Last qualification run'}, started ${day(root.created_at)} UTC`,
+    lines,
+    requests:
+      used === 0
+        ? 'No plan requests were used.'
+        : fixture
+          ? `It used ${used} plan request${plural} on this fixture connection.`
+          : `It used ${used} plan request${plural} ($0 on the plan; they count against this connection’s daily cap).`,
+    next,
+    raw,
   };
 }
 
