@@ -458,6 +458,56 @@ test('studio build routes: frozen-spec products, admission-gated builds, packagi
   assert.equal(asked.state, 'checkpoint', JSON.stringify(asked));
   assert.match(asked.reason, /Build admission waiting_human/);
 
+  // ADR-0143, review L-1 of #273: through the real Start build route. A page opened before
+  // the update sends `own_click: true`; it is refused in plain words and records nothing.
+  const startOwn = (extra: Record<string, unknown>) =>
+    http(`${base}/${p2.id}/builds`, {
+      task_id: task2.body.id,
+      expected_commit: p2.initial_commit,
+      plan,
+      ...extra,
+    });
+  const buildsOf = async (productId: string) =>
+    (await http(base)).body.find((x: any) => x.product.id === productId).builds
+      .length as number;
+  const beforeOld = await buildsOf(p2.id);
+  const oldBody = await startOwn({ own_click: true });
+  assert.equal(oldBody.status, 409, JSON.stringify(oldBody.body));
+  assert.match(
+    oldBody.body.error.message,
+    /^This page is from before the studio was updated\. Reload the page/,
+  );
+  assert.equal(await buildsOf(p2.id), beforeOld);
+  // The owner turns "Approve with my own click" on (version 1). A press sent with another
+  // version than the current one still stops for approval and answers nothing.
+  const on = await http(`workspaces/${ws}/own-click-settings`, {
+    expected_version: 0,
+    actions: ['product.commit_build'],
+  });
+  assert.equal(on.status, 200, JSON.stringify(on.body));
+  assert.equal(on.body.version, 1);
+  const staleOwn = await startOwn({ own_click_version: 2 });
+  assert.equal(staleOwn.status, 202, JSON.stringify(staleOwn.body));
+  const staleBuild = await settled(staleOwn.body.build_id, p2.id);
+  assert.equal(staleBuild.state, 'checkpoint', JSON.stringify(staleBuild));
+  const waitingId = /decision ([0-9a-f-]{36})/.exec(staleBuild.reason)![1]!;
+  assert.equal((await cli('decision', ws, waitingId)).status, 'pending');
+  // With the version the page showed, the route passes it to admission: the press is the
+  // approval, recorded as the owner's own click, and the build runs to a verified candidate.
+  const shown = await startOwn({ own_click_version: 1 });
+  assert.equal(shown.status, 202, JSON.stringify(shown.body));
+  const ownBuild = await settled(shown.body.build_id, p2.id);
+  assert.equal(ownBuild.state, 'verified_candidate', JSON.stringify(ownBuild));
+  const answeredOwn = await cli('decision', ws, waitingId);
+  assert.equal(answeredOwn.status, 'answered');
+  assert.match(answeredOwn.response.rationale, /own click on Start build/);
+  // Off again, so the rest of this test asks as before.
+  const off = await http(`workspaces/${ws}/own-click-settings`, {
+    expected_version: 1,
+    actions: [],
+  });
+  assert.equal(off.status, 200, JSON.stringify(off.body));
+
   // A checkpointed build cannot be packaged; a verified one can, into Gallery.
   const notVerified = await http(`${base}/${p.id}/package`, {
     build_id: refused.id,

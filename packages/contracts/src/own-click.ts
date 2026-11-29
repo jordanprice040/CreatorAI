@@ -41,6 +41,21 @@ export const OWN_CLICK_TEXT: Record<
   },
 };
 
+/**
+ * ADR-0143 (Codex review U03): the settings version a page sends as the owner's own-click
+ * consent for `action`, or null to send none. Only when the page read the settings and they
+ * cover the action, so the page said pressing the button is the approval. A failed read
+ * (null) sends no consent, and the server refuses a version that is no longer current.
+ */
+export function ownClickConsent(
+  settings: Pick<OwnClickSettings, 'actions' | 'version'> | null,
+  action: OwnClickAction,
+): number | null {
+  return settings && settings.version > 0 && settings.actions.includes(action)
+    ? settings.version
+    : null;
+}
+
 /** The note recorded on the approval the studio makes for the owner's own click. */
 export function ownClickRationale(action: OwnClickAction, version: number) {
   return `Approved by your own click on ${OWN_CLICK_TEXT[action].button}, with the setting “Approve with my own click” (settings version ${version}, ADR-0143).`;

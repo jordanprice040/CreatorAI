@@ -39,9 +39,8 @@ too:
 ## Open work
 
 - **Open pull requests (November 29):** #259 (Windows test fixes), then #263 (Windows CI fixes,
-  stacked on #259; retarget to main after #259 merges); #273 (Start build honors the own-click
-  approval the page showed); the plain qualification results PR (Qualify building says what the last
-  run did and the next step). Check GitHub for the live list.
+  stacked on #259; retarget to main after #259 merges); #274 (plain qualification results: Qualify
+  building says what the last run did and the next step). #273 merged. Check GitHub for the live list.
 - **Defense deck:** the AI-only run slide from thesis Section 6.
 - **Needs Jordan's PC or typed OK:** migrations 80 to 84 on the main PC; GPT-6 Astra
   requalification on web-discovery-v3 (ADR-0140) and qualifying all build sizes (ADR-0141); the

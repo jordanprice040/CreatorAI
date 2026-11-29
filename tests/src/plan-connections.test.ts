@@ -9,6 +9,7 @@ import {
   PlanConnectionSchema,
   type ErrorCode,
   type PlanConnection,
+  ownClickConsent,
 } from '@creator/contracts';
 import {
   ConnectionStore,
@@ -2841,8 +2842,13 @@ test('ADR-0143: with "Approve with my own click" on, the owner pressing Start bu
     expires_at: new Date(Date.now() + 600_000).toISOString(),
     ...over,
   });
-  const press = (over: Record<string, unknown> = {}, ownClick = true) =>
-    store.admitBuild(owner, ws.id, run, build(over), ownClick);
+  // The page's press sends the settings version it showed (Codex review U03); null is a
+  // page whose settings read failed, so it said the build stops and sends no consent.
+  let shown: number | null = 1;
+  const press = (
+    over: Record<string, unknown> = {},
+    version: number | null = shown,
+  ) => store.admitBuild(owner, ws.id, run, build(over), version);
 
   // Off by default: the press still stops for "Approve once".
   const before = await store.ownClickSettings(owner, ws.id);
@@ -2882,17 +2888,27 @@ test('ADR-0143: with "Approve with my own click" on, the owner pressing Start bu
   );
 
   // A start that is not the owner's own click (the CLI's build approvals route) still asks.
-  const notClick = await press({}, false);
+  const notClick = await press({}, null);
   assert.equal(notClick.admission.verdict, 'request_human');
   assert.equal(notClick.admission.decision_id, waiting);
-  // Review L-2: an autopilot's press, even marked as a click, gets no approval.
-  const byAutopilot = await store.admitBuild(
-    autopilot,
-    ws.id,
-    run,
-    build(),
-    true,
+  // Codex review U03: a page whose settings read failed said the build stops, and sent no
+  // consent, so the press asks even though the setting is on.
+  assert.equal(
+    ownClickConsent(null, 'product.commit_build'),
+    null,
+    'a failed read sends no consent',
   );
+  assert.equal(
+    ownClickConsent({ actions: [], version: 0 }, 'product.commit_build'),
+    null,
+  );
+  assert.equal(ownClickConsent(on, 'product.commit_build'), 1);
+  // A page still showing version 0 (off) cannot approve under version 1.
+  const staleOff = await press({}, 0);
+  assert.equal(staleOff.admission.verdict, 'request_human');
+  assert.equal(staleOff.approval, null);
+  // Review L-2: an autopilot's press, even marked as a click, gets no approval.
+  const byAutopilot = await store.admitBuild(autopilot, ws.id, run, build(), 1);
   assert.equal(byAutopilot.admission.verdict, 'request_human');
   assert.equal(byAutopilot.approval, null);
   assert.equal(
@@ -2930,7 +2946,7 @@ test('ADR-0143: with "Approve with my own click" on, the owner pressing Start bu
 
   // An approval another start asked for other settings is a separate decision: it keeps
   // waiting for the person, and the press approves only its own build's scope.
-  const narrow = await press({ model_id: 'narrow' }, false);
+  const narrow = await press({ model_id: 'narrow' }, null);
   const narrowId = narrow.admission.decision_id!;
   const wider = await press({ model_id: 'narrow', request_limit: 6 });
   assert.equal(wider.admission.verdict, 'allow');
@@ -2967,9 +2983,37 @@ test('ADR-0143: with "Approve with my own click" on, the owner pressing Start bu
   assert.notEqual(question.kind, 'authorization');
   assert.equal(question.status, 'pending');
 
-  // Turned off again: the press asks again.
+  // Codex review U03: changed in another tab. Turned off and on again there (version 3),
+  // a page still showing version 1 says the press approves, but the server refuses that
+  // consent: the build stops for the person, and nothing is answered for them.
   await store.saveOwnClickSettings(owner, ws.id, {
     expected_version: 1,
+    actions: [],
+  });
+  const offElsewhere = await press({ model_id: 'other-tab' });
+  assert.equal(offElsewhere.admission.verdict, 'request_human');
+  assert.equal(offElsewhere.approval, null);
+  await store.saveOwnClickSettings(owner, ws.id, {
+    expected_version: 2,
+    actions: ['product.commit_build'],
+  });
+  const stale = await press({ model_id: 'other-tab' });
+  assert.equal(stale.admission.verdict, 'request_human');
+  assert.equal(stale.approval, null);
+  assert.equal(
+    (await store.getDecision(owner, ws.id, stale.admission.decision_id!))
+      .status,
+    'pending',
+  );
+  // The page reads the settings again and shows version 3: its press now approves.
+  shown = 3;
+  const fresh = await press({ model_id: 'other-tab' });
+  assert.equal(fresh.admission.verdict, 'allow');
+  assert.equal(fresh.approval?.decision_id, stale.admission.decision_id);
+
+  // Turned off again: the press asks again.
+  await store.saveOwnClickSettings(owner, ws.id, {
+    expected_version: 3,
     actions: [],
   });
   const off = await press({ model_id: 'after' });
