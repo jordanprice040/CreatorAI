@@ -1,0 +1,78 @@
+{
+  "id": "b3824117-b22a-49bf-97ae-ff8703ca6f5a",
+  "workspace_id": "ade1a389-1aa6-43e1-bcf0-9e4fde62c111",
+  "connection_id": "731d0422-1f5f-4505-be98-295c5f6bfcb0",
+  "recipe": "python-build/1",
+  "benchmark_id": "ai-run-loans-v1",
+  "model_id": "gpt-6-astra",
+  "builder_prompt_sha256": "1417735c421c97fa9c5626f6fe027fbf9fc8893a0f76dc5b5031c3de23d9bb7e",
+  "reviewer_prompt_sha256": "9e1cc6b4184526512d4cafa6f0f7f450579935c0bacaa3f17c558b1d2908f99c",
+  "freeze_sha256": "db3e400512cfce568e097a3948da31fddc719abade5ba2512e463844f914e553",
+  "max_input_chars": 128000,
+  "source": "in_app",
+  "fixture": false,
+  "state": "qualified",
+  "attempts_needed": 1,
+  "passed": 1,
+  "reason": "1 of 1 attempts met every pass bar.",
+  "evidence": null,
+  "attempts": [
+    {
+      "id": "d1e174e0-83b2-4443-9dae-1a24baeb0c88",
+      "slot": 1,
+      "replaces": null,
+      "state": "passed",
+      "reason": "Every pass bar met.",
+      "product_id": "23e33650-2d80-43dc-b625-a0b6d22fe658",
+      "build_id": "9bc090d1-0b4b-4993-bf45-7a94bb811d87",
+      "request_limit": 8,
+      "requests": 2,
+      "repairs": 0,
+      "result": {
+        "bars": [
+          {
+            "key": "build_verified",
+            "passed": true,
+            "detail": "Verified in 2 requests and 0 repair rounds; QA passed every frozen case and the reviewer approved."
+          },
+          {
+            "key": "requests_within_cap",
+            "passed": true,
+            "detail": "2 of at most 8 requests (the build's own cap)."
+          },
+          {
+            "key": "package_verified",
+            "passed": true,
+            "detail": "The exported package passed all 12 frozen cases again in the worker."
+          },
+          {
+            "key": "extended_cases",
+            "passed": true,
+            "detail": "All 23 extended cases passed."
+          },
+          {
+            "key": "structure",
+            "passed": true,
+            "detail": "src/loans has __init__.py and all 5 named modules, each with a function and imported, and src/main.py imports from loans"
+          }
+        ],
+        "build_reason": "Fresh review and executed acceptance cases passed for this exact task candidate",
+        "manifest_sha256": "4faedd31add3bb3a13f07c4a984514cbd8ffbe0c67fee59d3ca8f688f2a8591e",
+        "archive_sha256": "5ebcedd9b01bfb9821c144fc0d45b7b3be74fbd5b162a3359fa114a48597967f",
+        "extended": {
+          "passed": 23,
+          "total": 23,
+          "failed": []
+        },
+        "wall_ms": 128466
+      },
+      "started_at": "2026-11-28T09:55:53.664Z",
+      "finished_at": "2026-11-28T09:58:02.143Z"
+    }
+  ],
+  "executing": false,
+  "version": 3,
+  "created_by": "00000000-0000-4000-8000-000000000001",
+  "created_at": "2026-11-28T09:55:53.642Z",
+  "finished_at": "2026-11-28T09:58:02.147Z"
+}
