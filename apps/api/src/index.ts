@@ -581,6 +581,8 @@ export function createApi(
           ? {
               drafts: (ctx, ws, proposalId, body) =>
                 planService.proposalSectionDraft(ctx, ws, proposalId, body),
+              // ADR-0142: "Draft the spec, I freeze it".
+              specs: (ctx, ws, body) => planService.specDraft(ctx, ws, body),
             }
           : {},
       )

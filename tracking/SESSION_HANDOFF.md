@@ -69,6 +69,10 @@ rerun, N3 check 13 with `cargo test`, F11 slice 2); then the owner's choice betw
 build phase 2 (B5 PyPI packages first). Do not automatically install, publish, run a live provider or advance the
 pilot or thesis. Accepted owner decisions and existing scoped grants remain authoritative.
 
+## November 29 handoff — "Draft the spec, I freeze it" (ADR-0142, no migration)
+
+New autopilot setting, part of Hands-off: at a software option chosen for a build, the autopilot asks a model qualified for drafting specs (spec-cases-v2) for the whole spec, saves it unfrozen with the "Drafted by" mark, and stops with one step left for the person: read and freeze it under Build › Spec. With the setting off, or no qualified model, it stops for the person to write the spec, as before, and says why. Planned next steps and the stop card say which. Checks run in the cloud on a throwaway PostgreSQL 16: typecheck, format, new `tests/src/autopilot-spec-draft.test.ts` (setting off, on without a qualified model, on with a Claude Code stand-in: one request, one unfrozen drafted spec, and a later autopilot drafts nothing new). Live use needs a model that has passed spec-cases-v2 on that studio: gpt-6-astra qualified on the dev studio on November 15 (3/3, 5/5 held out); the installed app has not been checked. Not run live here. Review 1 fixes (1 M, 4 L, 4 nits): Stop mid-draft saves nothing (mutation-checked), archived specs are ignored, Planned next checks for a qualified model, the setting is suggested only while off, unpressed calls go back, and the store refuses an autopilot's freeze; the test now also covers a failed draft, Stop mid-draft, a restart that repeats the same press, and an archived spec.
+
 ## November 29 handoff — Qualify building by build size (ADR-0141, migration 82)
 
 What changed is in ADR-0141. To lift the larger-Python trial label on Jordan's ChatGPT connection, open Models › ChatGPT plan › Qualify building (or press "Qualify for larger builds" on the Build warning) and press Qualify on the "Larger Python programs" row, or "Qualify for all build sizes"; it sends live plan requests ($0, counted against the daily cap), so a thread running it for Jordan needs his typed OK. Open follow-ups: the Gallery's unqualified-trial limitation does not link to Qualify building yet; a series keeps the frozen-file and prompt hashes from its start, so an app update mid-series can void or discount the later sizes (shown on the page).
@@ -1473,4 +1477,4 @@ blocked folded section, N-A walk selector) followed. Next: re-review, then the i
 
 ## November 29 handoff — Approve with my own click (ADR-0143, migration 84)
 
-What changed is in ADR-0143. Schema becomes 84 when this merges (82 is the qualification PR's and 83 is reserved for spec drafting; `migrate` applies any listed version not yet applied, so a database at 84 takes 83 when it lands). Open follow-ups: offer more actions (spec freeze, Decide approvals) one by one; walk the setting in the installed app.
+What changed is in ADR-0143. Schema becomes 84 when this merges (82 is the qualification PR's; 83 is unused, since spec drafting needed no migration). Open follow-ups: offer more actions (spec freeze, Decide approvals) one by one; walk the setting in the installed app.

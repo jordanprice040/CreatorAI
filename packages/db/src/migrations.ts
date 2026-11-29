@@ -4207,7 +4207,7 @@ alter table recipe_qualifications add constraint recipe_qualifications_queue_che
   },
   {
     // ADR-0143: the owner's "Approve with my own click" settings (one versioned row per
-    // workspace; every change is audited). Number 83 is reserved for parallel work.
+    // workspace; every change is audited). Number 83 is unused (spec drafting, ADR-0142, needed none).
     version: 84,
     name: 'own_click_settings',
     sql: `
