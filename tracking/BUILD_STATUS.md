@@ -1,8 +1,8 @@
 # Build status — November 22, 2026
 
 Current source: main `7f75907` (PR #257, November 22), which includes every merged PR through #257. Schema **80**
-(migrations 42, 71, 75, 76 and 77 are unused; 76 stays reserved for later F11 slices). Next free migration **81**,
-next ADR **0141** (0138 and migration 81 claimed by the "Automate Decide" thread). **Release 0.1.9** (the tester build from `9940601`, with PostgreSQL 18.6 included) is published
+(migrations 42, 71, 75, 76 and 77 are unused; 76 stays reserved for later F11 slices). Next free migration **82**,
+next ADR **0141** (0138 to 0140 and migration 81 are taken). **Release 0.1.9** (the tester build from `9940601`, with PostgreSQL 18.6 included) is published
 as `v0.1.9` on the private releases repository, which the in-app updater reads, and on this repository's releases
 page; the deliberately broken `v0.1.7` is deleted (Jordan, November 22). On Jordan's PC the installed app is still
 the **trial build 0.1.8** (schema 79) and can now update itself to 0.1.9; the dev studio runs from the worktree
@@ -72,6 +72,10 @@ pilot or thesis. Accepted owner decisions and existing scoped grants remain auth
 ## November 28 update — web search told its search limit (ADR-0140, no migration)
 
 The scout's prompt and input state its search limit (role version 3), and both web search forms have a "Searches per web search" field (1 to 10, the plan route's own bound). The web discovery benchmark is now web-discovery-v3: v2's viewed held-out scout cases became practice and three fresh held-out scout cases test limits 1, 5 and 10; the held-out guard no longer counts a web case's derived input in its key (review of #262). After this merges, web search needs the model qualified again on web-discovery-v3 under Models and connections before it can run: live plan requests, Jordan's typed OK.
+
+## November 28 update — Decide without the busywork (ADR-0138, migration 81)
+
+Owner gate override in Decide (warning, reason and confirmation; recorded on the selection and as `selection.gate_overridden`; never by an autopilot), validation plans (proposals) for custom software taken to validation, the autopilot carrying "Validate before building" on instead of stopping, the "Decide for me" autopilot setting (part of Hands-off), and a build covered by the option's humility review from Decide. Checks run in the cloud on a throwaway PostgreSQL: typecheck, format, new `tests/src/gate-override.test.ts` (3 tests, mutation-checked on the freeze and humility paths) and two ADR-0138 tests in `autopilot.test.ts`. Built on PR #260's branch. Review 1 fixes: overrides in the project report, the override names the options it passes, the runbook export reports the option's review, editor/tester refusal, a changed gate reason blocking the freeze, and Decide for me leaving an overridden choice alone are tested (gate-override.test.ts now 4 tests).
 
 ## November 28 update — Hands-off self-sufficiency from the friction audit (ADR-0139, no migration)
 

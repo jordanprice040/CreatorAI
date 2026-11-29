@@ -1,8 +1,8 @@
 # Session handoff — November 22, 2026
 
 Current source: main `7f75907` (PR #257, November 22), which includes every merged PR through #257. Schema **80**
-(migrations 42, 71, 75, 76 and 77 are unused; 76 stays reserved for later F11 slices). Next free migration **81**,
-next ADR **0141** (0138 and migration 81 claimed by the "Automate Decide" thread). **Release 0.1.9** (the tester build from `9940601`, with PostgreSQL 18.6 included) is published
+(migrations 42, 71, 75, 76 and 77 are unused; 76 stays reserved for later F11 slices). Next free migration **82**,
+next ADR **0141** (0138 to 0140 and migration 81 are taken). **Release 0.1.9** (the tester build from `9940601`, with PostgreSQL 18.6 included) is published
 as `v0.1.9` on the private releases repository, which the in-app updater reads, and on this repository's releases
 page; the deliberately broken `v0.1.7` is deleted (Jordan, November 22). On Jordan's PC the installed app is still
 the **trial build 0.1.8** (schema 79) and can now update itself to 0.1.9; the dev studio runs from the worktree
@@ -78,6 +78,10 @@ The scout's prompt and input state its search limit (role version 3), and both w
 Audit phases A and B ran in the cloud (throwaway database, fixture provider, $0; scripts and screenshots in `tracking/evidence/autopilot-friction/`, findings in the plan doc). Fixed: Hands-off goes on with an already-recorded problem instead of stopping at thin evidence, the fixed tie order ends with the option that builds least and then the title, stop cards name the stop kind with the right button, and Automate the rest defaults to a new run. Still open: telling the web search model its search limit plus a "Searches per web search" field (own PR; requalification needs Jordan's typed OK), and phase C (a live run, needs his OK).
 
 Review 1 of #260 (1 M, 5 L, 4 nits) fixed: the auto-close locks only requests nobody can be settling (filtered in the query, before locking), Continue holds when the closes are used up or the request may still be running, the problem is the newest one carried, the setting and "what still stops it" texts are exact, and limit cards promise an automatic continue only when one is waiting.
+
+## November 28 handoff — Decide without the busywork (ADR-0138, migration 81)
+
+What changed is in ADR-0138. Schema becomes 81 when this merges; the dev studio and the installed app need the migration before they run it. Open follow-ups: the autopilot still stops at the spec for software selected for a build; a model-drafted humility review (so "Decide for me" can also clear the humility gate) is not built; the thesis study exports do not read selections. Review 1 (1 M, 5 L, 4 nits) fixed: the project report lists overrides with their reason and gates, the override names the options it passes, the runbook reports the option's review, a Decide for me re-recording that needs approval stops on it, and testers are not offered the override.
 
 ## November 28 handoff — autopilot stops on an open plan request (ADR-0136, ADR-0137, no migration)
 
