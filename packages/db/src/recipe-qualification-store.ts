@@ -2,8 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type { PoolClient } from 'pg';
 import {
   RecipeAttemptResultSchema,
+  BuildRecipeSchema,
+  RecipeBenchmarkIdSchema,
   type RecipeAttempt,
   type RecipeAttemptResult,
+  type RecipeBenchmarkId,
   type RecipeQualificationRecord,
 } from '@creator/contracts';
 import { fail, iso, uuid, type Row } from './store.js';
@@ -39,6 +42,49 @@ export type RecipeRoom =
 const RECIPE_WAIT_MS = 15_000;
 
 const nullableIso = (v: unknown) => (v == null ? null : iso(v));
+
+/**
+ * ADR-0141: a benchmark queued after a build qualification, bound when the owner started the
+ * series: what Start would otherwise read from the frozen files and the current prompts.
+ */
+export interface QueuedRecipe {
+  benchmark_id: RecipeBenchmarkId;
+  recipe: RecipeQualificationRecord['recipe'];
+  attempts_needed: number;
+  freeze_sha256: string;
+  builder_prompt_sha256: string;
+  reviewer_prompt_sha256: string;
+  min_input_chars: number;
+}
+
+/**
+ * The stored queue, checked as it is read. Only the studio writes it (at Start, from the frozen
+ * benchmarks), so a malformed entry is a fault, never something to start.
+ */
+export function queuedRecipes(v: unknown): QueuedRecipe[] {
+  if (v == null) return [];
+  if (!Array.isArray(v))
+    throw new Error('A stored build qualification queue is not a list.');
+  return v.map((q: Record<string, unknown>) => {
+    const ok =
+      q != null &&
+      RecipeBenchmarkIdSchema.safeParse(q.benchmark_id).success &&
+      BuildRecipeSchema.safeParse(q.recipe).success &&
+      Number.isInteger(q.attempts_needed) &&
+      Number.isInteger(q.min_input_chars) &&
+      [
+        'freeze_sha256',
+        'builder_prompt_sha256',
+        'reviewer_prompt_sha256',
+      ].every(
+        (k) =>
+          typeof q[k] === 'string' && /^[0-9a-f]{64}$/.test(q[k] as string),
+      );
+    if (!ok)
+      throw new Error('A stored build qualification queue entry is malformed.');
+    return q as unknown as QueuedRecipe;
+  });
+}
 
 export function toAttempt(r: Row, requests: number): RecipeAttempt {
   return {
@@ -82,6 +128,8 @@ export function toRecipeQualification(
     reason: r.reason == null ? null : String(r.reason),
     evidence: r.evidence == null ? null : String(r.evidence),
     attempts,
+    queued: queuedRecipes(r.queued).map((q) => q.benchmark_id),
+    queue_note: r.queue_note == null ? null : String(r.queue_note),
     executing:
       r.state === 'running' &&
       r.lease_until != null &&
@@ -170,6 +218,11 @@ export async function nextRecipeAttempt(
   ) => Promise<RecipeRoom> = async () => ({
     kind: 'ok',
   }),
+  /**
+   * ADR-0141: called in the same transaction after the qualification ends qualified with
+   * benchmarks queued after it, to start the next one.
+   */
+  qualified?: (row: Row) => Promise<void>,
 ): Promise<NextRecipeAttempt> {
   const q = await heldRow(c, id, holder);
   if (!q) return { kind: 'end' };
@@ -262,6 +315,7 @@ export async function nextRecipeAttempt(
     needed,
     `${needed} of ${needed} attempts met every pass bar.`,
   );
+  if (qualified && queuedRecipes(q.queued).length) await qualified(q);
   return { kind: 'end' };
 }
 
