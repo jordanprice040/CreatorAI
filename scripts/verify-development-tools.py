@@ -42,7 +42,7 @@ def playwright():
     messages = queue.Queue()
     process = subprocess.Popen(
         [config["command"], *config["args"]],
-        cwd=config["cwd"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+        cwd=ROOT / config.get("cwd", "."), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
         stderr=subprocess.DEVNULL, text=True, encoding="utf-8",
         creationflags=subprocess.CREATE_NO_WINDOW if os.name == "nt" else 0,
     )
