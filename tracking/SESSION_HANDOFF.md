@@ -88,10 +88,6 @@ owner's choice between a short P17 acceptance walk and build phase 2 (B5 PyPI pa
 install, publish, run a live provider or advance the pilot or thesis. Accepted owner decisions and existing scoped
 grants remain authoritative.
 
-## November 29 handoff — Start build honors the approval the page showed (Codex review U03; ADR-0143 amended, no migration)
-
-Start build now sends the own-click settings version the Build page showed (`own_click_version`), and only when the page said pressing it is the approval; the server refuses any version but the current one, so a failed settings read or a change saved in another tab stops the build for approval instead of approving it. Checks: typecheck, format and `pnpm test:db` (see the PR); the ADR-0143 store test covers both cases and fails when the version check is removed. Not done: Codex's medium findings (desktop config staging, Linux CI `CREATOR_PG_BIN`) and its agent-rules items.
-
 ## November 29 handoff — thesis Section 6 from the AI-only run (docs only, no migration or ADR)
 
 `docs/thesis/THESIS_DRAFT.md` Section 6 and E19 report the AI-only run (ADR-0133) from the evidence committed in #270 (`tracking/evidence/thesis-ai-run-2026-11-28/`): 6 of 6 completed (3/3 small, 3/3 larger), 14 plan requests, 1 repair round, $0 metered, 123/123 extended held-out cases, in the protocol section 8 wording with its caveats. It also reports the setup `p14-larger-ledgercheck-v6` qualification on the same connection before the first task, the four recorded deviations (installed app on the second PC, which protocol section 5 rules out; no pre-run backup; tasks started by an AI agent by screen control, which could pass nothing but the benchmark and model; database read after the window with Jordan's OK), the daily cap of 200, the worker not named in the records and the step 3 statement. Section 5.2 now says v6 was not run on the Claude route; Section 8 names the third plan connection.
