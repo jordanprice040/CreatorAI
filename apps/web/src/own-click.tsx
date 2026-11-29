@@ -30,10 +30,13 @@ export function useOwnClick(base: string): OwnClickSettings | null {
         .then((s) => live && setV(s))
         .catch(() => live && setV(null));
     read();
+    // Codex review U03: a change saved in another tab shows when the owner comes back here.
     window.addEventListener(OWN_CLICK_CHANGED, read);
+    window.addEventListener('focus', read);
     return () => {
       live = false;
       window.removeEventListener(OWN_CLICK_CHANGED, read);
+      window.removeEventListener('focus', read);
     };
   }, [base]);
   return v;

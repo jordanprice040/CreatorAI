@@ -4585,10 +4585,11 @@ export class ConnectionStore extends AutomationStore {
     raw: unknown,
     /**
      * ADR-0143: the owner pressed Start build for exactly this build, so with "Approve with my
-     * own click" on, that click is the build's one approval. Set only by the studio's own
-     * Start build request, never from a request body.
+     * own click" on, that click is the build's one approval. This is the settings version the
+     * Build page showed when it said so (Codex review U03): another version, or null, asks.
+     * Set only by the studio's own Start build request.
      */
-    ownClick = false,
+    ownClickVersion: number | null = null,
   ): Promise<BuildApprovalResult> {
     const ctx = normalize(ctxIn);
     const req = parse(BuildApprovalRequestSchema, raw);
@@ -4677,9 +4678,15 @@ export class ConnectionStore extends AutomationStore {
         );
       let admission = await admit();
       if (
-        ownClick &&
+        ownClickVersion !== null &&
         admission.verdict === 'request_human' &&
-        (await this.ownClickCovers(c, ctx, ws, 'product.commit_build')) !== null
+        (await this.ownClickCovers(
+          c,
+          ctx,
+          ws,
+          'product.commit_build',
+          ownClickVersion,
+        )) !== null
       ) {
         // ADR-0143: the owner's press of Start build is this build's one approval. The decision
         // names the build's scope in its options, so a waiting one asked for other settings is
@@ -4700,6 +4707,7 @@ export class ConnectionStore extends AutomationStore {
             runId,
             'product.commit_build',
             admission,
+            ownClickVersion,
           )) !== null
         ) {
           admission = await admit();
