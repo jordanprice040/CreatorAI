@@ -67,10 +67,11 @@ const StartBuildBody = z.strictObject({
   expected_commit: z.string().regex(/^[0-9a-f]{40}$/),
   plan: buildPlanSchema.omit({ cases: true }),
   /**
-   * ADR-0143: the owner pressed Start build on the Build page for exactly this plan. With
-   * "Approve with my own click" on for Start build, that press is the build's one approval.
+   * ADR-0143: the owner pressed Start build on the Build page for exactly this plan, and the
+   * page said that press is the approval under this settings version. While that version is
+   * current and on for Start build, the press is the build's one approval (Codex review U03).
    */
-  own_click: z.boolean().optional(),
+  own_click_version: z.number().int().positive().optional(),
 });
 const PackageBody = z.strictObject({ build_id: uuid });
 const SampleBody = z.strictObject({ spec_id: uuid });
@@ -229,7 +230,7 @@ export class StudioBuilds {
     request: CommandContext,
     ws: string,
     product: Product,
-    ownClick = false,
+    ownClickVersion: number | null = null,
   ): BuildPorts {
     const ctx = bare(request);
     let coverage: { grant_id: string; grant_version: number } | null = null;
@@ -306,7 +307,7 @@ export class StudioBuilds {
               max_repairs: scope.max_repairs,
               expires_at: scope.expires_at,
             },
-            ownClick,
+            ownClickVersion,
           ),
         );
         if (admission.verdict !== 'allow' || !approval)
@@ -565,6 +566,13 @@ export class StudioBuilds {
     productId: string,
     raw: unknown,
   ): Promise<BuildStarted> {
+    // Review N-2 of #273: a page opened before the update still sends `own_click: true`.
+    // Say plainly to reload it instead of a raw contract error; nothing is recorded.
+    if (raw && typeof raw === 'object' && 'own_click' in raw)
+      throw new ContractError(
+        'VERSION_CONFLICT',
+        'This page is from before the studio was updated. Reload the page, then press Start build again.',
+      );
     const req = parse(StartBuildBody, raw);
     const p = await this.product(ctx, ws, productId);
     if (this.building.has(p.id))
@@ -586,7 +594,7 @@ export class StudioBuilds {
     p: Product,
     req: z.infer<typeof StartBuildBody>,
   ): Promise<BuildStarted> {
-    const ports = this.ports(ctx, ws, p, req.own_click === true);
+    const ports = this.ports(ctx, ws, p, req.own_click_version ?? null);
     const { spec } = await ports.current();
     const task = await this.artifacts.products.task(p.id, req.task_id);
     // ADR-0121: a checkout removed by storage cleanup comes back from its branch first.

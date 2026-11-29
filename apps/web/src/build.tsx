@@ -30,6 +30,7 @@ import {
   StoredEntitySchema,
   buildBlockers,
   connectionDataBlocker,
+  ownClickConsent,
   contractDataClass,
   z,
   type SessionInfo,
@@ -1066,8 +1067,10 @@ function Product({
   const { standard } = useViewMode();
   // ADR-0143: whether pressing Start build is the build's approval in this workspace.
   const ownSettings = useOwnClick(`workspaces/${workspaceId}`);
-  const ownClick =
-    ownSettings?.actions.includes('product.commit_build') ?? false;
+  // Codex review U03: the version this page shows is the consent Start build sends, so the
+  // press approves only under the setting the owner saw; a failed read sends none.
+  const ownClickVersion = ownClickConsent(ownSettings, 'product.commit_build');
+  const ownClick = ownClickVersion !== null;
   /** Review N-2: only a reader who may change the setting is pointed at it. */
   const canOwnClick = ownSettings?.can_change ?? false;
   const p = entry.product;
@@ -1256,9 +1259,12 @@ function Product({
                           task_id: task.id,
                           expected_commit: task.head ?? task.base_commit,
                           plan,
-                          // ADR-0143: this is the owner's own press of Start build; the
-                          // server uses it as the approval only when the setting is on.
-                          own_click: true,
+                          // ADR-0143: sent only when this page said the press is the
+                          // approval, with the settings version it showed; the server uses
+                          // it only while that version is current (Codex review U03).
+                          ...(ownClickVersion !== null
+                            ? { own_click_version: ownClickVersion }
+                            : {}),
                         }),
                       );
                       return r;

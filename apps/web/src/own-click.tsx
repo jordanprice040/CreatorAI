@@ -25,15 +25,22 @@ export function useOwnClick(base: string): OwnClickSettings | null {
   const [v, setV] = useState<OwnClickSettings | null>(null);
   useEffect(() => {
     let live = true;
-    const read = () =>
+    // Review N-1 of #273: when reads overlap, only the one started last sets what is shown.
+    let latest = 0;
+    const read = () => {
+      const seq = ++latest;
       void api(OwnClickSettingsSchema, `${base}/own-click-settings`)
-        .then((s) => live && setV(s))
-        .catch(() => live && setV(null));
+        .then((s) => live && seq === latest && setV(s))
+        .catch(() => live && seq === latest && setV(null));
+    };
     read();
+    // Codex review U03: a change saved in another tab shows when the owner comes back here.
     window.addEventListener(OWN_CLICK_CHANGED, read);
+    window.addEventListener('focus', read);
     return () => {
       live = false;
       window.removeEventListener(OWN_CLICK_CHANGED, read);
+      window.removeEventListener('focus', read);
     };
   }, [base]);
   return v;

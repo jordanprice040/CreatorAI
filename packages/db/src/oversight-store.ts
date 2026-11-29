@@ -1977,17 +1977,20 @@ export class OversightStore extends Store {
 
   /**
    * ADR-0143: the settings version under which this actor's own click on `action` is its
-   * approval, or null: the setting is off, or the actor is an autopilot, a tester or not the
-   * owner signed in as a person.
+   * approval, or null: the setting is off, the page showed another version than the current
+   * one (Codex review U03), or the actor is an autopilot, a tester or not the owner signed in
+   * as a person.
    */
   protected async ownClickCovers(
     c: PoolClient,
     ctx: CommandContext,
     ws: string,
     action: OwnClickAction,
+    shownVersion: number,
   ): Promise<number | null> {
     if (ctx.autopilot) return null;
     const setting = await this.readOwnClick(c, ws);
+    if (setting.version !== shownVersion) return null;
     if (!setting.actions.includes(action)) return null;
     if (!(await this.isPolicyOwner(c, ws, ctx.actorId))) return null;
     return setting.version;
@@ -2007,10 +2010,11 @@ export class OversightStore extends Store {
     runId: string,
     action: OwnClickAction,
     admission: Admission,
+    shownVersion: number,
   ): Promise<number | null> {
     if (admission.verdict !== 'request_human' || !admission.decision_id)
       return null;
-    const version = await this.ownClickCovers(c, ctx, ws, action);
+    const version = await this.ownClickCovers(c, ctx, ws, action, shownVersion);
     if (version === null) return null;
     const run = await this.lockRun(c, ws, runId);
     const row = (
