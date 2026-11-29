@@ -1,8 +1,8 @@
 # Build status — November 22, 2026
 
 Current source: main `7f75907` (PR #257, November 22), which includes every merged PR through #257. Schema **80**
-(migrations 42, 71, 75, 76 and 77 are unused; 76 stays reserved for later F11 slices). Next free migration **81**,
-next ADR **0140** (0138 and migration 81 taken by the Decide automation PR). **Release 0.1.9** (the tester build from `9940601`, with PostgreSQL 18.6 included) is published
+(migrations 42, 71, 75, 76 and 77 are unused; 76 stays reserved for later F11 slices). Next free migration **82**,
+next ADR **0141** (0138 to 0140 and migration 81 are taken). **Release 0.1.9** (the tester build from `9940601`, with PostgreSQL 18.6 included) is published
 as `v0.1.9` on the private releases repository, which the in-app updater reads, and on this repository's releases
 page; the deliberately broken `v0.1.7` is deleted (Jordan, November 22). On Jordan's PC the installed app is still
 the **trial build 0.1.8** (schema 79) and can now update itself to 0.1.9; the dev studio runs from the worktree
@@ -72,6 +72,10 @@ pilot or thesis. Accepted owner decisions and existing scoped grants remain auth
 ## November 29 update — "Draft the spec, I freeze it" (ADR-0142, no migration)
 
 New autopilot setting, part of Hands-off: at a software option chosen for a build, the autopilot asks a model qualified for drafting specs (spec-cases-v2) for the whole spec, saves it unfrozen with the "Drafted by" mark, and stops with one step left for the person: read and freeze it under Build › Spec. With the setting off, or no qualified model, it stops for the person to write the spec, as before, and says why. Planned next steps and the stop card say which. Checks run in the cloud on a throwaway PostgreSQL 16: typecheck, format, new `tests/src/autopilot-spec-draft.test.ts` (setting off, on without a qualified model, on with a Claude Code stand-in: one request, one unfrozen drafted spec, and a later autopilot drafts nothing new). Live use needs a model that has passed spec-cases-v2 on that studio: gpt-6-astra qualified on the dev studio on November 15 (3/3, 5/5 held out); the installed app has not been checked. Not run live here. Review 1 fixes (1 M, 4 L, 4 nits): Stop mid-draft saves nothing (mutation-checked), archived specs are ignored, Planned next checks for a qualified model, the setting is suggested only while off, unpressed calls go back, and the store refuses an autopilot's freeze; the test now also covers a failed draft, Stop mid-draft, a restart that repeats the same press, and an archived spec.
+
+## November 28 update — web search told its search limit (ADR-0140, no migration)
+
+The scout's prompt and input state its search limit (role version 3), and both web search forms have a "Searches per web search" field (1 to 10, the plan route's own bound). The web discovery benchmark is now web-discovery-v3: v2's viewed held-out scout cases became practice and three fresh held-out scout cases test limits 1, 5 and 10; the held-out guard no longer counts a web case's derived input in its key (review of #262). After this merges, web search needs the model qualified again on web-discovery-v3 under Models and connections before it can run: live plan requests, Jordan's typed OK.
 
 ## November 28 update — Decide without the busywork (ADR-0138, migration 81)
 
