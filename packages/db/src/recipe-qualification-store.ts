@@ -130,6 +130,7 @@ export function toRecipeQualification(
     attempts,
     queued: queuedRecipes(r.queued).map((q) => q.benchmark_id),
     queue_note: r.queue_note == null ? null : String(r.queue_note),
+    follows: r.follows == null ? null : String(r.follows),
     executing:
       r.state === 'running' &&
       r.lease_until != null &&

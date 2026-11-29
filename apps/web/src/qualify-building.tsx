@@ -13,6 +13,7 @@ import {
   BUILD_SIZES,
   attemptLine,
   benchmarkUse,
+  lastRunSummary,
   latestRecord,
   recordLine,
   seriesOffers,
@@ -134,6 +135,7 @@ export function QualifyBuilding({
     ]),
   );
   const plan = offers ? seriesOffers(statuses, offers.benchmarks) : [];
+  const summary = lastRunSummary(records, pick, prompts);
   const rowBenchmarks = new Set(BUILD_SIZES.map((s) => s.benchmark));
   const more = (offers?.benchmarks ?? []).filter(
     (b) => !rowBenchmarks.has(b.id),
@@ -279,6 +281,38 @@ export function QualifyBuilding({
                 </select>
               </div>
             )}
+            {summary && (
+              <div
+                className="notice run-summary"
+                role="group"
+                aria-label="What happened to the last qualification run"
+              >
+                <strong>{summary.title}</strong>
+                <ul className="small">
+                  {summary.lines.map((l) => (
+                    <li key={l.label} className={l.ok ? 'run-ok' : 'run-not'}>
+                      <strong>{l.label}</strong>: {l.text}
+                    </li>
+                  ))}
+                </ul>
+                <p className="small">{summary.requests}</p>
+                <p className="small">
+                  <strong>Next step:</strong> {summary.next}
+                </p>
+                {summary.raw.length > 0 && (
+                  <details className="small">
+                    <summary>Details from the studio</summary>
+                    <ul>
+                      {summary.raw.map((r) => (
+                        <li key={r} className="raw-reason">
+                          {r}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
+                )}
+              </div>
+            )}
             <ul className="build-sizes" aria-label={`Build sizes for ${pick}`}>
               {BUILD_SIZES.map((size) => {
                 const st = statuses.get(size.key)!;
@@ -295,6 +329,12 @@ export function QualifyBuilding({
                     <span className="small">({size.detail})</span>
                     <br />
                     <span className="small">{st.text}</span>
+                    {st.raw && (
+                      <details className="small">
+                        <summary>Details from the studio</summary>
+                        <p className="raw-reason">{st.raw}</p>
+                      </details>
+                    )}
                     {o && !running && !done && (
                       <>
                         {' '}
