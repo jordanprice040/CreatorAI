@@ -1,4 +1,9 @@
-# Session handoff — November 29, 2026
+# Session handoff — dated record
+
+> **Not the current status.** The one authoritative current page is
+> [docs/CURRENT_STATUS.md](../docs/CURRENT_STATUS.md). The "Snapshot" and "Next eligible prompt" sections
+> just below describe main `575fa2a` (November 29, 2026) and are not kept up to date. Read the dated sections
+> only when a task needs a package's history; check numbers against the registries, not this file.
 
 Current source: main `575fa2a` (PR #270, November 29), which includes every merged PR through #264 and #266 to #270
 (#262 was merged into a stale branch and reopened as #264). Schema **84** once #265 lands (migrations 42, 71, 75, 76, 77 and 83
@@ -12,7 +17,7 @@ installed 0.1.9 app. This top section was refreshed on November 29 after #258, #
 merged; the November 22 version it replaced is in the repository history (main `22cc904`). Dated sections below are
 the record of each package and are appended to, not rewritten.
 
-## Current state (November 29, 2026)
+## Snapshot at main `575fa2a` (November 29, 2026)
 
 | Area                                                        | State on main                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -73,7 +78,7 @@ Open items:
 - **The web qualification record** lives in source against the dev studio's connection id, so it may not apply to
   the installed app's connection.
 
-## Next eligible prompt
+## Next eligible prompt (snapshot at `575fa2a`)
 
 Docs and owner decisions are current as of November 29. Next, in order: finish the open pull requests (#259 and #263)
 in their own threads; the deck slide for the AI-only run from thesis Section 6 before the December 2

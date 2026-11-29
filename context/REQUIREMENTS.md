@@ -1,6 +1,6 @@
 # Requirement traceability
 
-Every row is planned, not implemented, at kit creation. The final column describes evidence to collect. Record actual status, candidate version and evidence in tracking/BUILD_STATUS.md; do not replace requirements with a count of completed prompts.
+Every row is planned, not implemented, at kit creation. The final column describes evidence to collect. Record actual status and candidate version in docs/CURRENT_STATUS.md, with evidence in the dated sections of tracking/BUILD_STATUS.md; do not replace requirements with a count of completed prompts.
 
 Core/Extension is the proposed delivery priority, not a claim of formal committee approval. C49 and C50 apply throughout.
 
