@@ -331,15 +331,30 @@ test('ADR-0142: with the setting on, the autopilot drafts and saves an unfrozen 
 
   // M-1 / L-4 (c): Stop while the draft is out ends the autopilot at once and saves nothing;
   // the draft still finishes and waits beside the form.
+  // Re-review of #266: the draft is held until the autopilot has stopped, so the test fails
+  // (times out) if Stop still waits for it.
   let out: Promise<SpecDraft> | null = null;
-  around = (call) => {
+  let release = () => {};
+  const held = (call: () => Promise<SpecDraft>) => {
     out = call();
-    return runner
-      .cancel(owner, s.ws.id, current, { reason: 'Test stop.' })
-      .then(() => out!);
+    const gate = new Promise<void>((r) => (release = r));
+    return gate.then(() => out!);
   };
-  const stopped = await startAt();
+  const within = <T>(p: Promise<T>, what: string) =>
+    Promise.race([
+      p,
+      new Promise<never>((_, no) =>
+        setTimeout(() => no(new Error(`${what} waited for the draft`)), 5000),
+      ),
+    ]);
+  around = (call) => {
+    const r = held(call);
+    void runner.cancel(owner, s.ws.id, current, { reason: 'Test stop.' });
+    return r;
+  };
+  const stopped = await within(startAt(), 'Stop');
   assert.equal(stopped.outcome, 'cancelled', stopped.explanation);
+  release();
   const draft = await out!;
   assert.equal(draft.state, 'completed');
   assert.equal(sent(), 2);
@@ -348,12 +363,17 @@ test('ADR-0142: with the setting on, the autopilot drafts and saves an unfrozen 
   // L-4 (a): the studio closes while the draft is out; the next one repeats the same press
   // and command key, so the draft is not asked again and one spec is saved.
   const closing = runner;
-  around = async (call) => {
-    const d = await call();
-    void closing.close();
-    return d;
+  let closed: Promise<void> | null = null;
+  around = (call) => {
+    const r = held(call);
+    // Closing does not wait for the held draft either.
+    closed = within(closing.close(), 'Closing the studio');
+    return r;
   };
   const cut = await startAt();
+  await closed!;
+  release();
+  await out!;
   assert.equal(cut.state, 'running');
   assert.equal(sent(), 3);
   assert.equal(await specs(), 0);
