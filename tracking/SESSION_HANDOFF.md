@@ -1,8 +1,8 @@
 # Session handoff — November 22, 2026
 
 Current source: main `7f75907` (PR #257, November 22), which includes every merged PR through #257. Schema **80**
-(migrations 42, 71, 75, 76 and 77 are unused; 76 stays reserved for later F11 slices). Next free migration **81**,
-next ADR **0140** (0138 and migration 81 claimed by the "Automate Decide" thread). **Release 0.1.9** (the tester build from `9940601`, with PostgreSQL 18.6 included) is published
+(migrations 42, 71, 75, 76 and 77 are unused; 76 stays reserved for later F11 slices). Next free migration **82**,
+next ADR **0141** (0138 to 0140 and migration 81 are taken). **Release 0.1.9** (the tester build from `9940601`, with PostgreSQL 18.6 included) is published
 as `v0.1.9` on the private releases repository, which the in-app updater reads, and on this repository's releases
 page; the deliberately broken `v0.1.7` is deleted (Jordan, November 22). On Jordan's PC the installed app is still
 the **trial build 0.1.8** (schema 79) and can now update itself to 0.1.9; the dev studio runs from the worktree
@@ -72,6 +72,10 @@ pilot or thesis. Accepted owner decisions and existing scoped grants remain auth
 ## November 29 handoff — Qualify building by build size (ADR-0141, migration 82)
 
 What changed is in ADR-0141. To lift the larger-Python trial label on Jordan's ChatGPT connection, open Models › ChatGPT plan › Qualify building (or press "Qualify for larger builds" on the Build warning) and press Qualify on the "Larger Python programs" row, or "Qualify for all build sizes"; it sends live plan requests ($0, counted against the daily cap), so a thread running it for Jordan needs his typed OK. Open follow-ups: the Gallery's unqualified-trial limitation does not link to Qualify building yet; a series keeps the frozen-file and prompt hashes from its start, so an app update mid-series can void or discount the later sizes (shown on the page).
+
+## November 28 handoff — web search told its search limit (ADR-0140, no migration)
+
+The scout's prompt and input state its search limit (role version 3), and both web search forms have a "Searches per web search" field (1 to 10, the plan route's own bound). The web discovery benchmark is now web-discovery-v3: v2's viewed held-out scout cases became practice and three fresh held-out scout cases test limits 1, 5 and 10; the held-out guard no longer counts a web case's derived input in its key (review of #262). After this merges, web search needs the model qualified again on web-discovery-v3 under Models and connections before it can run: live plan requests, Jordan's typed OK.
 
 ## November 28 handoff — Hands-off self-sufficiency from the friction audit (ADR-0139, no migration)
 
