@@ -4512,6 +4512,67 @@ export class ConnectionStore extends AutomationStore {
   }
 
   /**
+   * ADR-0143: whether the pending authorization `decisionId` asks for this build's scope (its
+   * ask recorded first if it has none), as the one-time grant check below will require.
+   */
+  async #askFits(
+    c: PoolClient,
+    ctx: CommandContext,
+    ws: string,
+    decisionId: string | null,
+    req: z.infer<typeof BuildApprovalRequestSchema>,
+  ): Promise<'fits' | 'other_scope' | 'none'> {
+    if (!decisionId) return 'none';
+    const pending = (
+      await c.query(
+        `select kind from decision_requests where id = $1 and workspace_id = $2
+           and status = 'pending'`,
+        [decisionId, ws],
+      )
+    ).rows[0] as Row | undefined;
+    if (!pending || pending.kind !== 'authorization') return 'none';
+    await this.recordBuildAsk(c, ctx, ws, decisionId, req);
+    const ask = (
+      await c.query(
+        'select * from build_approval_asks where decision_id = $1',
+        [decisionId],
+      )
+    ).rows[0] as Row;
+    return ask.route === req.route &&
+      (ask.connection_id ?? null) === req.connection_id &&
+      (ask.model_id ?? null) === req.model_id &&
+      req.request_limit <= Number(ask.request_limit) &&
+      req.max_repairs <= Number(ask.max_repairs)
+      ? 'fits'
+      : 'other_scope';
+  }
+
+  /** The scope a build asks the person to approve; the first ask of a decision fixes it. */
+  private async recordBuildAsk(
+    c: PoolClient,
+    ctx: CommandContext,
+    ws: string,
+    decisionId: string,
+    req: z.infer<typeof BuildApprovalRequestSchema>,
+  ) {
+    await c.query(
+      `insert into build_approval_asks (decision_id, workspace_id, route, connection_id,
+         model_id, request_limit, max_repairs, created_by)
+       values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (decision_id) do nothing`,
+      [
+        decisionId,
+        ws,
+        req.route,
+        req.connection_id,
+        req.model_id,
+        req.request_limit,
+        req.max_repairs,
+        ctx.actorId,
+      ],
+    );
+  }
+
+  /**
    * ADR-0054: the one approval of one build. Admits product.commit_build for the build's frozen
    * spec once and, when allowed, records the approval with the build's stated limits in the
    * same transaction. Its repair rounds and plan role requests check this record instead of
@@ -4522,6 +4583,13 @@ export class ConnectionStore extends AutomationStore {
     ws: string,
     runId: string,
     raw: unknown,
+    /**
+     * ADR-0143: the owner pressed Start build for exactly this build, so with "Approve with my
+     * own click" on, that click is the build's one approval. This is the settings version the
+     * Build page showed when it said so (Codex review U03): another version, or null, asks.
+     * Set only by the studio's own Start build request.
+     */
+    ownClickVersion: number | null = null,
   ): Promise<BuildApprovalResult> {
     const ctx = normalize(ctxIn);
     const req = parse(BuildApprovalRequestSchema, raw);
@@ -4585,47 +4653,78 @@ export class ConnectionStore extends AutomationStore {
             )
           ).rows[0]?.label ?? null)
         : null;
-      const admission = await this.admitIn(
-        c,
-        ctx,
-        ws,
-        runId,
-        {
-          action_type: 'product.commit_build',
-          task_id: null,
-          target: req.spec,
-          spec_hash: req.spec_hash,
-          amount_nano_usd: null,
-          data_class: req.data_class,
-          assumption_ids: [],
-          humility_review: req.humility_review,
-          flags: [],
-          justification:
-            'T12 build of the frozen specification: scoped builder patches, a fresh independent review and isolated acceptance execution, under one approval (ADR-0054).',
-        },
-        undefined,
-        buildApprovalScopeNote(req, connectionLabel),
-        exclude,
-      );
+      const admit = () =>
+        this.admitIn(
+          c,
+          ctx,
+          ws,
+          runId,
+          {
+            action_type: 'product.commit_build',
+            task_id: null,
+            target: req.spec,
+            spec_hash: req.spec_hash,
+            amount_nano_usd: null,
+            data_class: req.data_class,
+            assumption_ids: [],
+            humility_review: req.humility_review,
+            flags: [],
+            justification:
+              'T12 build of the frozen specification: scoped builder patches, a fresh independent review and isolated acceptance execution, under one approval (ADR-0054).',
+          },
+          undefined,
+          buildApprovalScopeNote(req, connectionLabel),
+          exclude,
+        );
+      let admission = await admit();
+      if (
+        ownClickVersion !== null &&
+        admission.verdict === 'request_human' &&
+        (await this.ownClickCovers(
+          c,
+          ctx,
+          ws,
+          'product.commit_build',
+          ownClickVersion,
+        )) !== null
+      ) {
+        // ADR-0143: the owner's press of Start build is this build's one approval. The decision
+        // names the build's scope in its options, so a waiting one asked for other settings is
+        // a different decision; if one ever does not fit, it keeps waiting for the person.
+        const fits = await this.#askFits(
+          c,
+          ctx,
+          ws,
+          admission.decision_id,
+          req,
+        );
+        if (
+          fits === 'fits' &&
+          (await this.approveByOwnClick(
+            c,
+            ctx,
+            ws,
+            runId,
+            'product.commit_build',
+            admission,
+            ownClickVersion,
+          )) !== null
+        ) {
+          admission = await admit();
+          // Review N-3: the answer just recorded must admit this build. If it ever did not,
+          // throwing rolls the answer and its one-time grant back instead of leaving them.
+          if (admission.verdict !== 'allow' || !admission.covered_by)
+            throw fail(
+              'INVALID_TRANSITION',
+              `Your Start build approval did not admit this build: ${admission.explanation}`,
+            );
+        }
+      }
       if (admission.verdict !== 'allow' || !admission.covered_by) {
         // The scope this build asks the person to approve. The decision is shared by builds of
         // the same spec and run; the first ask fixes its scope, as it fixes its wording.
         if (admission.decision_id)
-          await c.query(
-            `insert into build_approval_asks (decision_id, workspace_id, route, connection_id,
-               model_id, request_limit, max_repairs, created_by)
-             values ($1,$2,$3,$4,$5,$6,$7,$8) on conflict (decision_id) do nothing`,
-            [
-              admission.decision_id,
-              ws,
-              req.route,
-              req.connection_id,
-              req.model_id,
-              req.request_limit,
-              req.max_repairs,
-              ctx.actorId,
-            ],
-          );
+          await this.recordBuildAsk(c, ctx, ws, admission.decision_id, req);
         return { admission, approval: null };
       }
       const grant = (

@@ -1,0 +1,78 @@
+{
+  "id": "4a21749f-b460-45ad-9b4b-0e1ff88dabb8",
+  "workspace_id": "ade1a389-1aa6-43e1-bcf0-9e4fde62c111",
+  "connection_id": "731d0422-1f5f-4505-be98-295c5f6bfcb0",
+  "recipe": "python-build/1",
+  "benchmark_id": "ai-run-fares-v1",
+  "model_id": "gpt-6-astra",
+  "builder_prompt_sha256": "1417735c421c97fa9c5626f6fe027fbf9fc8893a0f76dc5b5031c3de23d9bb7e",
+  "reviewer_prompt_sha256": "9e1cc6b4184526512d4cafa6f0f7f450579935c0bacaa3f17c558b1d2908f99c",
+  "freeze_sha256": "f3fe1086f20ff073e9aaa9492fd5cd0a58caff1aa23e11b52dde3e0ab26efc95",
+  "max_input_chars": 128000,
+  "source": "in_app",
+  "fixture": false,
+  "state": "qualified",
+  "attempts_needed": 1,
+  "passed": 1,
+  "reason": "1 of 1 attempts met every pass bar.",
+  "evidence": null,
+  "attempts": [
+    {
+      "id": "1fa8cf0f-efb8-4db7-a769-fe8ef72a4589",
+      "slot": 1,
+      "replaces": null,
+      "state": "passed",
+      "reason": "Every pass bar met.",
+      "product_id": "a5178892-3333-4dcf-9d13-219620f7ea26",
+      "build_id": "a9f2e823-9c80-4ed1-b73c-7c413f62f258",
+      "request_limit": 8,
+      "requests": 4,
+      "repairs": 1,
+      "result": {
+        "bars": [
+          {
+            "key": "build_verified",
+            "passed": true,
+            "detail": "Verified in 4 requests and 1 repair rounds; QA passed every frozen case and the reviewer approved."
+          },
+          {
+            "key": "requests_within_cap",
+            "passed": true,
+            "detail": "4 of at most 8 requests (the build's own cap)."
+          },
+          {
+            "key": "package_verified",
+            "passed": true,
+            "detail": "The exported package passed all 12 frozen cases again in the worker."
+          },
+          {
+            "key": "extended_cases",
+            "passed": true,
+            "detail": "All 24 extended cases passed."
+          },
+          {
+            "key": "structure",
+            "passed": true,
+            "detail": "src/fares has __init__.py and all 6 named modules, each with a function and imported, and src/main.py imports from fares"
+          }
+        ],
+        "build_reason": "Fresh review and executed acceptance cases passed for this exact task candidate",
+        "manifest_sha256": "cf3481a97cd6866c1c2766920ca5df1a87ec98e58065286038647394d6d7cfbb",
+        "archive_sha256": "feaa60e6c3672e1fc10b61a2e44bee76297cea0ad79cdc2af9c97b9bba221d3c",
+        "extended": {
+          "passed": 24,
+          "total": 24,
+          "failed": []
+        },
+        "wall_ms": 160176
+      },
+      "started_at": "2026-11-28T10:01:50.204Z",
+      "finished_at": "2026-11-28T10:04:30.383Z"
+    }
+  ],
+  "executing": false,
+  "version": 3,
+  "created_by": "00000000-0000-4000-8000-000000000001",
+  "created_at": "2026-11-28T10:01:50.189Z",
+  "finished_at": "2026-11-28T10:04:30.385Z"
+}

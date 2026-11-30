@@ -38,6 +38,12 @@ import {
   type HumanReason,
   type RunControl,
   type SessionInfo,
+  OwnClickActionSchema,
+  SaveOwnClickSettingsRequestSchema,
+  ownClickRationale,
+  type OwnClickAction,
+  type OwnClickSettings,
+  type z,
 } from '@creator/contracts';
 import {
   ACTION_REGISTRY,
@@ -1768,76 +1774,301 @@ export class OversightStore extends Store {
         });
         return { error };
       }
-      let grantId: string | null = null;
-      const b = decision.binding;
-      if (b && answer.choice === 'approve_once') {
-        const g = await this.insertGrant(c, ctx, ws, {
-          scope: 'once',
-          run_id: b.run_id,
-          action_types: [b.action_type],
-          target_kind: b.target?.kind ?? null,
-          target: b.target,
-          spec_hash: b.spec_hash,
-          max_amount_nano_usd: b.amount_nano_usd,
-          allow_irreversible: !ACTION_REGISTRY[b.action_type].reversible,
-          allow_external_effects:
-            ACTION_REGISTRY[b.action_type].external_effect,
-          data_classes: [b.data_class],
-          expires_at: decision.expires_at,
-          decision_id: decisionId,
-          rationale: answer.rationale,
-        });
-        grantId = g.id;
-      } else if (
-        b &&
-        answer.choice === 'approve_standing' &&
-        decision.coverage.standing
-      ) {
-        const g = await this.insertGrant(c, ctx, ws, {
-          scope: 'standing',
-          ...decision.coverage.standing,
-          target: null,
-          spec_hash: null,
-          expires_at: new Date(answer.standing_expires_at!).toISOString(),
-          decision_id: decisionId,
-          rationale: answer.rationale,
-        });
-        grantId = g.id;
-      }
-      const response = {
-        choice: answer.choice,
-        option_id: answer.option_id,
-        rationale: answer.rationale,
-        responder_id: ctx.actorId,
-        responded_at: new Date().toISOString(),
-        time_spent_ms: answer.time_spent_ms,
-        interruption: answer.interruption,
-        answer_hash: answerHash,
+      return {
+        decision: await this.recordAnswer(
+          c,
+          ctx,
+          ws,
+          run,
+          decision,
+          answer,
+          answerHash,
+        ),
       };
-      const { rows } = await c.query(
-        `update decision_requests set status = 'answered', response = $3, answered_by = $4,
-           answered_at = now(), grant_id = $5, version = version + 1
-         where id = $1 and workspace_id = $2 returning *`,
-        [decisionId, ws, JSON.stringify(response), ctx.actorId, grantId],
-      );
-      await this.append(c, ctx, {
-        workspaceId: ws,
-        action: 'decision.answered',
-        subjectKind: 'decision',
-        subjectId: decisionId,
-        subjectVersion: Number((rows[0] as Row).version),
-        contentHash: answerHash,
-        payload: {
-          choice: answer.choice,
-          option_id: answer.option_id,
-          grant_id: grantId,
-        },
-        relatedIds: [run.run_id, ...(grantId ? [grantId] : [])],
-      });
-      return { decision: await this.toDecision(c, rows[0] as Row, run) };
     });
     if ('error' in result) throw result.error;
     return result.decision;
+  }
+
+  /**
+   * Records a checked answer on a locked pending decision: the grant an approval creates, the
+   * answered decision and its audit event. `extra` adds to the event payload (ADR-0143 own click).
+   */
+  private async recordAnswer(
+    c: PoolClient,
+    ctx: CommandContext,
+    ws: string,
+    run: RunControl,
+    decision: Decision,
+    answer: z.infer<typeof AnswerDecisionRequestSchema>,
+    answerHash: string,
+    extra: Record<string, unknown> = {},
+  ): Promise<Decision> {
+    let grantId: string | null = null;
+    const b = decision.binding;
+    if (b && answer.choice === 'approve_once') {
+      const g = await this.insertGrant(c, ctx, ws, {
+        scope: 'once',
+        run_id: b.run_id,
+        action_types: [b.action_type],
+        target_kind: b.target?.kind ?? null,
+        target: b.target,
+        spec_hash: b.spec_hash,
+        max_amount_nano_usd: b.amount_nano_usd,
+        allow_irreversible: !ACTION_REGISTRY[b.action_type].reversible,
+        allow_external_effects: ACTION_REGISTRY[b.action_type].external_effect,
+        data_classes: [b.data_class],
+        expires_at: decision.expires_at,
+        decision_id: decision.id,
+        rationale: answer.rationale,
+      });
+      grantId = g.id;
+    } else if (
+      b &&
+      answer.choice === 'approve_standing' &&
+      decision.coverage.standing
+    ) {
+      const g = await this.insertGrant(c, ctx, ws, {
+        scope: 'standing',
+        ...decision.coverage.standing,
+        target: null,
+        spec_hash: null,
+        expires_at: new Date(answer.standing_expires_at!).toISOString(),
+        decision_id: decision.id,
+        rationale: answer.rationale,
+      });
+      grantId = g.id;
+    }
+    const response = {
+      choice: answer.choice,
+      option_id: answer.option_id,
+      rationale: answer.rationale,
+      responder_id: ctx.actorId,
+      responded_at: new Date().toISOString(),
+      time_spent_ms: answer.time_spent_ms,
+      interruption: answer.interruption,
+      answer_hash: answerHash,
+    };
+    const { rows } = await c.query(
+      `update decision_requests set status = 'answered', response = $3, answered_by = $4,
+         answered_at = now(), grant_id = $5, version = version + 1
+       where id = $1 and workspace_id = $2 returning *`,
+      [decision.id, ws, JSON.stringify(response), ctx.actorId, grantId],
+    );
+    await this.append(c, ctx, {
+      workspaceId: ws,
+      action: 'decision.answered',
+      subjectKind: 'decision',
+      subjectId: decision.id,
+      subjectVersion: Number((rows[0] as Row).version),
+      contentHash: answerHash,
+      payload: {
+        choice: answer.choice,
+        option_id: answer.option_id,
+        grant_id: grantId,
+        ...extra,
+      },
+      relatedIds: [run.run_id, ...(grantId ? [grantId] : [])],
+    });
+    return this.toDecision(c, rows[0] as Row, run);
+  }
+
+  // ---- ADR-0143: approve with my own click ------------------------------------------------
+
+  /** The actions whose own click is their approval, as stored (none, version 0, before a save). */
+  protected async readOwnClick(
+    c: PoolClient,
+    ws: string,
+    lock = false,
+  ): Promise<{ actions: OwnClickAction[]; version: number; row: Row | null }> {
+    const row = (
+      await c.query(
+        `select * from own_click_settings where workspace_id = $1${lock ? ' for update' : ''}`,
+        [ws],
+      )
+    ).rows[0] as Row | undefined;
+    if (!row) return { actions: [], version: 0, row: null };
+    return {
+      // An action type a later version stops offering reads as not covered.
+      actions: (row.actions as string[]).filter(
+        (a): a is OwnClickAction => OwnClickActionSchema.safeParse(a).success,
+      ),
+      version: Number(row.version),
+      row,
+    };
+  }
+
+  async ownClickSettings(
+    ctxIn: CommandContext,
+    wsIn: string,
+  ): Promise<OwnClickSettings> {
+    const ctx = normalize(ctxIn);
+    const ws = uuid(wsIn);
+    return this.tx(async (c) => {
+      await this.role(c, ws, ctx.actorId, false);
+      const r = await this.readOwnClick(c, ws);
+      return {
+        workspace_id: ws,
+        actions: r.actions,
+        version: r.version,
+        updated_by: r.row ? String(r.row.updated_by) : null,
+        updated_at: r.row ? iso(r.row.updated_at) : null,
+        can_change:
+          !ctx.autopilot && (await this.isPolicyOwner(c, ws, ctx.actorId)),
+      };
+    });
+  }
+
+  async saveOwnClickSettings(
+    ctxIn: CommandContext,
+    wsIn: string,
+    raw: unknown,
+  ): Promise<OwnClickSettings> {
+    const ctx = normalize(ctxIn);
+    const ws = uuid(wsIn);
+    const req = parse(SaveOwnClickSettingsRequestSchema, raw);
+    if (ctx.autopilot)
+      throw fail(
+        'ACCESS_DENIED',
+        'An autopilot cannot change which clicks approve themselves.',
+      );
+    const actions = [...new Set(req.actions)].sort();
+    await this.tx(async (c) => {
+      await this.requireOwner(
+        c,
+        ws,
+        ctx.actorId,
+        'Only the workspace owner, signed in as a person, can choose which clicks approve themselves.',
+      );
+      // The workspace row serializes the first save, so two first saves cannot both insert.
+      await c.query('select 1 from workspaces where id = $1 for update', [ws]);
+      const cur = await this.readOwnClick(c, ws, true);
+      if (cur.version !== req.expected_version)
+        throw fail(
+          'VERSION_CONFLICT',
+          `These settings are at version ${cur.version}; read them again.`,
+        );
+      const version = cur.version + 1;
+      if (cur.row)
+        await c.query(
+          `update own_click_settings set actions = $2, version = $3, updated_by = $4,
+             updated_at = clock_timestamp() where workspace_id = $1`,
+          [ws, actions, version, ctx.actorId],
+        );
+      else
+        await c.query(
+          `insert into own_click_settings (workspace_id, actions, version, updated_by)
+           values ($1, $2, 1, $3)`,
+          [ws, actions, ctx.actorId],
+        );
+      await this.append(c, ctx, {
+        workspaceId: ws,
+        action: 'own_click_settings.saved',
+        subjectKind: 'workspace',
+        subjectId: ws,
+        subjectVersion: version,
+        contentHash: canonicalHash(actions),
+        payload: { before: cur.actions, after: actions },
+        relatedIds: [],
+      });
+    });
+    return this.ownClickSettings(ctx, ws);
+  }
+
+  /**
+   * ADR-0143: the settings version under which this actor's own click on `action` is its
+   * approval, or null: the setting is off, the page showed another version than the current
+   * one (Codex review U03), or the actor is an autopilot, a tester or not the owner signed in
+   * as a person.
+   */
+  protected async ownClickCovers(
+    c: PoolClient,
+    ctx: CommandContext,
+    ws: string,
+    action: OwnClickAction,
+    shownVersion: number,
+  ): Promise<number | null> {
+    if (ctx.autopilot) return null;
+    const setting = await this.readOwnClick(c, ws);
+    if (setting.version !== shownVersion) return null;
+    if (!setting.actions.includes(action)) return null;
+    if (!(await this.isPolicyOwner(c, ws, ctx.actorId))) return null;
+    return setting.version;
+  }
+
+  /**
+   * ADR-0143: inside the caller's admission transaction (run, grants and the decision already
+   * locked by admitIn), answer the authorization the owner's own click just raised with
+   * approve-once, as the owner pressing Approve once would. Returns the settings version used,
+   * or null when the setting does not cover it (nothing is written then). Only a person who
+   * owns the workspace, never an autopilot, and only an authorization (no value question).
+   */
+  protected async approveByOwnClick(
+    c: PoolClient,
+    ctx: CommandContext,
+    ws: string,
+    runId: string,
+    action: OwnClickAction,
+    admission: Admission,
+    shownVersion: number,
+  ): Promise<number | null> {
+    if (admission.verdict !== 'request_human' || !admission.decision_id)
+      return null;
+    const version = await this.ownClickCovers(c, ctx, ws, action, shownVersion);
+    if (version === null) return null;
+    const run = await this.lockRun(c, ws, runId);
+    const row = (
+      await c.query(
+        'select * from decision_requests where workspace_id = $1 and id = $2 for update',
+        [ws, admission.decision_id],
+      )
+    ).rows[0] as Row | undefined;
+    if (!row || row.status !== 'pending') return null;
+    const decision = await this.toDecision(c, row, run);
+    // Only the permission question: a value question (humility, assumption, ethics, a flag)
+    // still waits for the person to read it.
+    if (
+      decision.kind !== 'authorization' ||
+      decision.binding?.action_type !== action
+    )
+      return null;
+    const answer = {
+      choice: 'approve_once' as const,
+      option_id: null,
+      rationale: ownClickRationale(action, version),
+      coverage_hash: decision.coverage.coverage_hash,
+      standing_expires_at: null,
+      time_spent_ms: null,
+      interruption: null,
+    };
+    checkAnswer({
+      kind: decision.kind,
+      status: decision.status,
+      expiresAt: decision.expires_at,
+      runState: run.state,
+      options: decision.options,
+      coverageHash: decision.coverage.coverage_hash,
+      coverageCurrent: decision.coverage.current,
+      standingOffered: decision.coverage.standing !== null,
+      responderKind: await this.actorKind(c, ctx.actorId),
+      responderRole: await this.role(c, ws, ctx.actorId, true),
+      now: Date.now(),
+      answer,
+    });
+    await this.recordAnswer(
+      c,
+      ctx,
+      ws,
+      run,
+      decision,
+      answer,
+      canonicalHash({
+        actor: ctx.actorId,
+        answer: { ...answer, time_spent_ms: null },
+      }),
+      { via: 'own_click', own_click_settings_version: version },
+    );
+    return version;
   }
 
   // ---- Admission ------------------------------------------------------------------------

@@ -1,8 +1,8 @@
 # Creator Agent completion runbook — November 4, 2026
 
 **Updated November 10:** the current sequence is the
-[November 5 plan](CREATOR_AGENT_IMPLEMENTATION_PLAN_2026-11-05.md); its package-by-package state
-and the next eligible work are in [build status](../tracking/BUILD_STATUS.md). Steps 1 and 2 below
+[November 5 plan](CREATOR_AGENT_IMPLEMENTATION_PLAN_2026-11-05.md); the current state and next
+eligible work are in [current status](CURRENT_STATUS.md), with each package's record in [build status](../tracking/BUILD_STATUS.md). Steps 1 and 2 below
 are complete (the repairs merged as PR #132 and the F1/F2 recheck passed). The file library, named
 notes and non-code proposals listed under "Remaining additions" are implemented (P05, P06, P09), and
 a first generated web recipe (`static-web/1`) exists beside the Python CLI recipe.

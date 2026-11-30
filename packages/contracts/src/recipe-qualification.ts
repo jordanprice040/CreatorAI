@@ -456,6 +456,11 @@ export const RecipeQualificationRecordSchema = z.strictObject({
   queued: z.array(RecipeBenchmarkIdSchema).max(RECIPE_QUEUE_MAX),
   /** ADR-0141: why the next queued benchmark did not start after this one qualified. */
   queue_note: z.string().max(4000).nullable(),
+  /**
+   * ADR-0141: the qualification of the same series this one started after, so the page can say
+   * what happened to the whole series; null for one started by the owner.
+   */
+  follows: id.nullable(),
   /** True while this studio process works on it. */
   executing: z.boolean(),
   version: z.number().int().min(1),

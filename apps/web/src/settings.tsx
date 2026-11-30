@@ -14,6 +14,7 @@ import { SpendingLimits } from './spending-limits.js';
 import { EvidenceSites } from './evidence-sites.js';
 import { TeamProfilePanel } from './team-profile.js';
 import { Backups } from './backups.js';
+import { OwnClickPanel } from './own-click.js';
 import { Status, useLoad, type View } from './ui.js';
 import { Term, TermList } from './term.js';
 import { Explain, SectionFold } from './explain.js';
@@ -362,6 +363,18 @@ export function Settings({
       >
         <TeamProfilePanel
           key={`team-${workspace.id}`}
+          session={session}
+          workspace={workspace}
+        />
+      </SectionFold>
+
+      <SectionFold
+        title="Approve with my own click"
+        hint="Actions whose button press is their approval."
+        anchor="own-click"
+      >
+        <OwnClickPanel
+          key={`own-click-${workspace.id}`}
           session={session}
           workspace={workspace}
         />

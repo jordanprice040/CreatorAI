@@ -4205,6 +4205,21 @@ alter table recipe_qualifications add constraint recipe_qualifications_queue_che
   and (source = 'in_app' or jsonb_array_length(queued) = 0));
 `,
   },
+  {
+    // ADR-0143: the owner's "Approve with my own click" settings (one versioned row per
+    // workspace; every change is audited). Number 83 is unused (spec drafting, ADR-0142, needed none).
+    version: 84,
+    name: 'own_click_settings',
+    sql: `
+create table own_click_settings (
+ workspace_id uuid primary key references workspaces(id),
+ actions text[] not null default '{}',
+ version integer not null check (version >= 1),
+ updated_by uuid not null references actors(id),
+ updated_at timestamptz not null default clock_timestamp()
+);
+`,
+  },
 ];
 
 export function migrationChecksum(m: Migration): string {

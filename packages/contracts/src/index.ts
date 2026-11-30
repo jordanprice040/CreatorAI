@@ -75,3 +75,4 @@ export * from './run-compare.js';
 export * from './notifications.js';
 export * from './backups.js';
 export * from './local-models.js';
+export * from './own-click.js';

@@ -9,6 +9,7 @@ import {
   PlanConnectionSchema,
   type ErrorCode,
   type PlanConnection,
+  ownClickConsent,
 } from '@creator/contracts';
 import {
   ConnectionStore,
@@ -2782,6 +2783,242 @@ test('a one-time build approval goes only to a build it covers, preferring the e
       assert.ok(x.reason instanceof ContractError, String(x.reason));
       assert.equal(x.reason.code, 'DUPLICATE');
     }
+});
+
+test('ADR-0143: with "Approve with my own click" on, the owner pressing Start build is the build approval, and only then', async (t) => {
+  const s = await setup(t);
+  if (!s) return;
+  const { store, ws } = s;
+  const conn = await s.current();
+  const r = await store.createEntity(owner, ws.id, {
+    kind: 'run',
+    title: 'Live run',
+    body: {
+      state: 'queued',
+      experiment_condition: 'human_in_loop',
+      discovery_method: 'structured',
+      config_hash: null,
+    },
+  });
+  const run = (
+    await store.registerRun(owner, ws.id, {
+      run: { id: r.id, version: 1 },
+      autonomy_mode: 'human_in_loop',
+      stage_gates: null,
+      initial_grants: [],
+    })
+  ).run_id;
+  const idea = await store.createEntity(owner, ws.id, {
+    kind: 'idea',
+    title: 'Synthetic idea',
+    body: { summary: 'Synthetic.', uncertainty: 'Synthetic.' },
+  });
+  const target = await store.createEntity(owner, ws.id, {
+    kind: 'product',
+    title: 'Synthetic product',
+    body: { stage: 'captured', summary: 'Synthetic.' },
+  });
+  const review = await store.createEntity(owner, ws.id, {
+    kind: 'humility_review',
+    title: 'Synthetic humility review',
+    body: fixtureHumilityReview({ id: target.id, version: 1 }, [
+      { id: idea.id, version: 1 },
+    ]),
+  });
+  const build = (over: Record<string, unknown> = {}) => ({
+    build_id: randomUUID(),
+    product_id: randomUUID(),
+    task_id: randomUUID(),
+    spec: { id: target.id, version: 1 },
+    spec_hash: 'a'.repeat(64),
+    plan_hash: 'b'.repeat(64),
+    route: 'plan_roles',
+    connection_id: conn.id,
+    model_id: 'm',
+    data_class: 'synthetic',
+    humility_review: { id: review.id, version: 1 },
+    request_limit: 2,
+    max_repairs: 0,
+    expires_at: new Date(Date.now() + 600_000).toISOString(),
+    ...over,
+  });
+  // The page's press sends the settings version it showed (Codex review U03); null is a
+  // page whose settings read failed, so it said the build stops and sends no consent.
+  let shown: number | null = 1;
+  const press = (
+    over: Record<string, unknown> = {},
+    version: number | null = shown,
+  ) => store.admitBuild(owner, ws.id, run, build(over), version);
+
+  // Off by default: the press still stops for "Approve once".
+  const before = await store.ownClickSettings(owner, ws.id);
+  assert.deepEqual(before.actions, []);
+  assert.equal(before.version, 0);
+  assert.equal(before.can_change, true);
+  const first = await press();
+  assert.equal(first.admission.verdict, 'request_human');
+  assert.equal(first.approval, null);
+  const waiting = first.admission.decision_id!;
+
+  // Only the owner, as a person, changes it; an autopilot cannot, and a stale version conflicts.
+  const autopilot = { ...owner, autopilot: { id: randomUUID() } };
+  await assert.rejects(
+    store.saveOwnClickSettings(autopilot, ws.id, {
+      expected_version: 0,
+      actions: ['product.commit_build'],
+    }),
+    (e: unknown) => e instanceof ContractError && e.code === 'ACCESS_DENIED',
+  );
+  assert.equal(
+    (await store.ownClickSettings(autopilot, ws.id)).can_change,
+    false,
+  );
+  const on = await store.saveOwnClickSettings(owner, ws.id, {
+    expected_version: 0,
+    actions: ['product.commit_build', 'product.commit_build'],
+  });
+  assert.deepEqual(on.actions, ['product.commit_build']);
+  assert.equal(on.version, 1);
+  await assert.rejects(
+    store.saveOwnClickSettings(owner, ws.id, {
+      expected_version: 0,
+      actions: [],
+    }),
+    (e: unknown) => e instanceof ContractError && e.code === 'VERSION_CONFLICT',
+  );
+
+  // A start that is not the owner's own click (the CLI's build approvals route) still asks.
+  const notClick = await press({}, null);
+  assert.equal(notClick.admission.verdict, 'request_human');
+  assert.equal(notClick.admission.decision_id, waiting);
+  // Codex review U03: a page whose settings read failed said the build stops, and sent no
+  // consent, so the press asks even though the setting is on.
+  assert.equal(
+    ownClickConsent(null, 'product.commit_build'),
+    null,
+    'a failed read sends no consent',
+  );
+  assert.equal(
+    ownClickConsent({ actions: [], version: 0 }, 'product.commit_build'),
+    null,
+  );
+  assert.equal(ownClickConsent(on, 'product.commit_build'), 1);
+  // A page still showing version 0 (off) cannot approve under version 1.
+  const staleOff = await press({}, 0);
+  assert.equal(staleOff.admission.verdict, 'request_human');
+  assert.equal(staleOff.approval, null);
+  // Review L-2: an autopilot's press, even marked as a click, gets no approval.
+  const byAutopilot = await store.admitBuild(autopilot, ws.id, run, build(), 1);
+  assert.equal(byAutopilot.admission.verdict, 'request_human');
+  assert.equal(byAutopilot.approval, null);
+  assert.equal(
+    (await store.getDecision(owner, ws.id, waiting)).status,
+    'pending',
+  );
+
+  // The press answers the waiting approval for the owner, names the setting, and admits.
+  const pressed = await press();
+  assert.equal(pressed.admission.verdict, 'allow');
+  assert.equal(pressed.approval?.decision_id, waiting);
+  const answered = await store.getDecision(owner, ws.id, waiting);
+  assert.equal(answered.status, 'answered');
+  assert.equal(answered.response?.choice, 'approve_once');
+  assert.equal(answered.response?.responder_id, owner.actorId);
+  assert.match(answered.response!.rationale, /own click on Start build/);
+  const grant = (await store.listGrants(owner, ws.id)).find(
+    (g) => g.decision_id === waiting,
+  )!;
+  assert.equal(grant.scope, 'once');
+  assert.equal(grant.status, 'consumed');
+  assert.equal(pressed.approval?.grant_id, grant.id);
+  // Review L-2: the answer's audit record says it came from the setting, and which version.
+  const audit = (
+    await s.db.pool.query(
+      `select payload from audit_events where workspace_id = $1
+         and action = 'decision.answered' and subject_id = $2`,
+      [ws.id, waiting],
+    )
+  ).rows;
+  assert.equal(audit.length, 1);
+  assert.equal(audit[0].payload.via, 'own_click');
+  assert.equal(audit[0].payload.own_click_settings_version, 1);
+  assert.equal(audit[0].payload.grant_id, grant.id);
+
+  // An approval another start asked for other settings is a separate decision: it keeps
+  // waiting for the person, and the press approves only its own build's scope.
+  const narrow = await press({ model_id: 'narrow' }, null);
+  const narrowId = narrow.admission.decision_id!;
+  const wider = await press({ model_id: 'narrow', request_limit: 6 });
+  assert.equal(wider.admission.verdict, 'allow');
+  assert.equal(wider.approval?.request_limit, 6);
+  assert.notEqual(wider.approval?.decision_id, narrowId);
+  assert.equal(
+    (await store.getDecision(owner, ws.id, narrowId)).status,
+    'pending',
+  );
+
+  // A value question (here an unresolved serious ethical problem) still stops for the person.
+  const base = fixtureHumilityReview({ id: target.id, version: 1 }, [
+    { id: idea.id, version: 1 },
+  ]);
+  const ethics = await store.createEntity(owner, ws.id, {
+    kind: 'humility_review',
+    title: 'Synthetic review with an ethics question',
+    body: {
+      ...base,
+      ethical: { ...base.ethical, status: 'unresolved_serious' },
+    },
+  });
+  const asked = await press({
+    model_id: 'ethics',
+    humility_review: { id: ethics.id, version: 1 },
+  });
+  assert.equal(asked.admission.verdict, 'request_human');
+  assert.equal(asked.approval, null);
+  const question = await store.getDecision(
+    owner,
+    ws.id,
+    asked.admission.decision_id!,
+  );
+  assert.notEqual(question.kind, 'authorization');
+  assert.equal(question.status, 'pending');
+
+  // Codex review U03: changed in another tab. Turned off and on again there (version 3),
+  // a page still showing version 1 says the press approves, but the server refuses that
+  // consent: the build stops for the person, and nothing is answered for them.
+  await store.saveOwnClickSettings(owner, ws.id, {
+    expected_version: 1,
+    actions: [],
+  });
+  const offElsewhere = await press({ model_id: 'other-tab' });
+  assert.equal(offElsewhere.admission.verdict, 'request_human');
+  assert.equal(offElsewhere.approval, null);
+  await store.saveOwnClickSettings(owner, ws.id, {
+    expected_version: 2,
+    actions: ['product.commit_build'],
+  });
+  const stale = await press({ model_id: 'other-tab' });
+  assert.equal(stale.admission.verdict, 'request_human');
+  assert.equal(stale.approval, null);
+  assert.equal(
+    (await store.getDecision(owner, ws.id, stale.admission.decision_id!))
+      .status,
+    'pending',
+  );
+  // The page reads the settings again and shows version 3: its press now approves.
+  shown = 3;
+  const fresh = await press({ model_id: 'other-tab' });
+  assert.equal(fresh.admission.verdict, 'allow');
+  assert.equal(fresh.approval?.decision_id, stale.admission.decision_id);
+
+  // Turned off again: the press asks again.
+  await store.saveOwnClickSettings(owner, ws.id, {
+    expected_version: 3,
+    actions: [],
+  });
+  const off = await press({ model_id: 'after' });
+  assert.equal(off.admission.verdict, 'request_human');
+  assert.equal(off.approval, null);
 });
 
 test('a patch-build qualification is graded by the studio scorer, and a scorer crash never wedges the connection', async (t) => {
