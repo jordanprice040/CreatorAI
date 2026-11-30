@@ -6,6 +6,7 @@ import {
   mkdir,
   readFile,
   readdir,
+  realpath,
   rm,
   symlink,
   writeFile,
@@ -30,7 +31,11 @@ const CLI = join(ROOT, 'scripts/dev-artifact-retention.mjs');
 // Every test gets a disposable verification root and a fake repo whose
 // tracking/docs folders form the evidence reference corpus.
 async function sandbox(t) {
-  const base = await mkdtemp(join(tmpdir(), 'creator-retention-test-'));
+  // The real path: Windows may give tmpdir() as an 8.3 short name (C:\Users\RUNNER~1), and
+  // the cleanup rightly refuses a root that resolves elsewhere.
+  const base = await realpath(
+    await mkdtemp(join(tmpdir(), 'creator-retention-test-')),
+  );
   t.after(() => rm(base, { recursive: true, force: true }));
   const root = join(base, 'verification');
   const repoRoot = join(base, 'repo');
@@ -290,6 +295,36 @@ test('broad, linked, relative and operational roots are refused', async (t) => {
   await assert.rejects(
     createOwnedRun({ root: real, prefix: '../x', owner: 't' }),
     /prefix/,
+  );
+});
+
+// #263: a temp folder given through a link (on Windows, an 8.3 short name such as
+// C:\Users\RUNNER~1) still exempts roots under its real path, and nothing more.
+test('a temp folder reached through a link still exempts roots under its real path', async (t) => {
+  const { base } = await sandbox(t);
+  const real = join(base, 'real');
+  const outside = join(base, 'outside');
+  await mkdir(join(real, 'verification'), { recursive: true });
+  await mkdir(outside);
+  await symlink(real, join(base, 'link'), 'junction');
+  // tmpdir() reads TMPDIR on POSIX and TEMP/TMP on Windows at each call.
+  const names = ['TMPDIR', 'TEMP', 'TMP', 'LOCALAPPDATA'];
+  const saved = Object.fromEntries(names.map((n) => [n, process.env[n]]));
+  t.after(() => {
+    for (const n of names)
+      if (saved[n] === undefined) delete process.env[n];
+      else process.env[n] = saved[n];
+  });
+  for (const n of ['TMPDIR', 'TEMP', 'TMP'])
+    process.env[n] = join(base, 'link');
+  process.env.LOCALAPPDATA = base;
+  assert.equal(tmpdir(), join(base, 'link'));
+  const ok = join(real, 'verification');
+  assert.equal(await assertSafeRoot(ok), ok);
+  await assert.rejects(assertSafeRoot(real), /Refusing broad root/);
+  await assert.rejects(
+    assertSafeRoot(outside),
+    /Refusing root inside LOCALAPPDATA/,
   );
 });
 
